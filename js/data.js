@@ -1,6 +1,7 @@
 export const MAX_NOTES = 1000;
 export const MAX_SECTIONS_PER_NOTE = 5000;
 export const MAX_PASTE_LENGTH = 100000;
+export const NOTE_PRIORITIES = Object.freeze(["low", "medium", "high"]);
 
 export function moveItem(arr, from, to) {
   if (!Array.isArray(arr) || !Number.isInteger(from) || !Number.isInteger(to) ||
@@ -32,6 +33,14 @@ function normalizeTimestamp(value) {
   return Number.isFinite(value) && value >= 0 ? value : null;
 }
 
+function normalizePriority(value) {
+  if (value === undefined || value === null || value === "" || value === "critical") return "high";
+  if (typeof value !== "string" || !NOTE_PRIORITIES.includes(value)) {
+    throw new Error("Note priority must be low, medium, or high.");
+  }
+  return value;
+}
+
 export function normalizeSection(value) {
   if (!isPlainObject(value)) throw new Error("Each section must be an object.");
   if (value.title !== undefined && typeof value.title !== "string") throw new Error("Section titles must be text.");
@@ -60,6 +69,7 @@ export function normalizeNote(value) {
     id: normalizeId(value.id),
     title: value.title || "Untitled Note",
     sections: sections.map(normalizeSection),
+    priority: normalizePriority(value.priority),
     completed: value.completed === true,
     createdAt: normalizeTimestamp(value.createdAt) || Date.now(),
     completedAt: value.completed === true ? normalizeTimestamp(value.completedAt) : null

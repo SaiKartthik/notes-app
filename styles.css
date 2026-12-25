@@ -33,6 +33,10 @@
   --input-focus:      #555;
   --accent:           #6ea8fe;
   --divider-color:    #444;
+  --date-color:       #f5c542;
+  --priority-medium:  #f5c542;
+  --control-size:     2.25rem;
+  --compact-control-size: 2rem;
 }
 
 body.light-theme {
@@ -50,6 +54,8 @@ body.light-theme {
   --input-focus:      #aaa;
   --accent:           #1a73e8;
   --divider-color:    #aaa;
+  --date-color:       #f5c542;
+  --priority-medium:  #f5c542;
 }
 
 body {
@@ -64,7 +70,38 @@ body {
 
 .btn {
   --bs-btn-border-radius: var(--radius-sm);
+  align-items: center;
+  display: inline-flex;
+  justify-content: center;
+  min-height: var(--control-size);
   transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+}
+
+.icon-btn {
+  align-items: center;
+  display: inline-flex;
+  height: var(--control-size);
+  justify-content: center;
+  min-width: var(--control-size);
+  padding: 0;
+}
+
+.app-title {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--space-2);
+}
+
+.app-logo {
+  border-radius: var(--radius-sm);
+  display: block;
+  height: 1.5rem;
+  width: 1.5rem;
+}
+
+.btn-outline-danger,
+.btn-danger {
+  font-weight: 600;
 }
 
 button:focus-visible,
@@ -85,6 +122,8 @@ a:focus-visible,
 }
 
 .panel-left {
+  container-name: notes-panel;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -100,6 +139,7 @@ a:focus-visible,
 }
 
 .panel-right {
+  background: linear-gradient(135deg, var(--bg) 0%, var(--bg-card) 180%);
   display: flex;
   flex-direction: column;
   width: 0;
@@ -137,10 +177,67 @@ a:focus-visible,
   flex-shrink: 0;
 }
 
+.header-actions {
+  position: relative;
+}
+
 .search-bar {
-  padding: var(--space-2) var(--space-3);
-  border-bottom: var(--border-width) solid var(--border);
-  flex-shrink: 0;
+  position: absolute;
+  right: calc(100% + var(--space-2));
+  top: 50%;
+  z-index: 30;
+  display: flex;
+  width: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(6px, -50%);
+  transition: width 0.18s ease, opacity 0.15s ease, transform 0.18s ease;
+}
+
+.search-bar.is-open {
+  width: min(18rem, calc(100vw - 6rem));
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(0, -50%);
+}
+
+.search-bar.is-closing {
+  transition: width 0.18s ease-in, opacity 0.15s ease-in, transform 0.18s ease-in;
+}
+
+.search-bar .add-note-input {
+  min-width: 0;
+}
+
+/* Use the panel width, including when the desktop divider is moved. */
+@container notes-panel (max-width: 44rem) {
+  .panel-header {
+    flex-wrap: wrap;
+  }
+
+  .header-actions {
+    flex: 1 1 100%;
+    min-width: 0;
+    justify-content: flex-end;
+  }
+
+  #searchBtn {
+    order: 1;
+    flex-shrink: 0;
+  }
+
+  .search-bar {
+    right: calc(var(--control-size) + var(--space-2));
+    top: auto;
+    bottom: 0;
+    transform: translateX(6px);
+  }
+
+  .search-bar.is-open {
+    width: min(18rem, calc(100% - var(--control-size) - var(--space-2)));
+    transform: translateX(0);
+  }
 }
 
 .add-note-input {
@@ -214,6 +311,10 @@ a:focus-visible,
   min-width: 0;
 }
 
+.section-drag-handle .note-title {
+  cursor: text !important;
+}
+
 .note-content {
   margin-top: var(--space-3);
   outline: none;
@@ -224,6 +325,16 @@ a:focus-visible,
   cursor: text;
   min-height: 36px;
 }
+
+.note-content h1,
+.note-content h2,
+.note-content h3 {
+  line-height: var(--line-height-tight);
+}
+
+.note-content h1 { font-size: 1.25rem; }
+.note-content h2 { font-size: 1.1rem; }
+.note-content h3 { font-size: 1rem; }
 
 .note-content:empty::before {
   content: "Click to write...";
@@ -253,33 +364,92 @@ a:focus-visible,
   border-radius: var(--radius-sm);
 }
 
+.note-content ul,
+.note-content ol {
+  margin: var(--space-2) 0;
+  padding-left: 1.5rem;
+}
+
+.note-content li + li {
+  margin-top: var(--space-1);
+}
+
+.markdown-checklist {
+  list-style: none;
+  padding-left: 0 !important;
+}
+
+.markdown-checklist input {
+  accent-color: var(--accent);
+  margin: 0 var(--space-1) 0 0;
+  vertical-align: middle;
+}
+
+.editor-toolbar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.editor-toolbar button {
+  background: transparent;
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  min-height: var(--compact-control-size);
+  padding: 0 var(--space-2);
+}
+
+.editor-toolbar button:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
 .note-actions {
   display: flex;
   gap: var(--space-1);
   align-items: center;
 }
 
-.note-actions button {
-  min-width: 28px;
-  padding: var(--space-1) var(--space-2);
+.note .icon-btn,
+.note-actions .icon-btn {
+  height: var(--compact-control-size);
+  min-width: var(--compact-control-size);
+  padding: 0;
+}
+
+#notesListContainer .note .btn-outline-danger,
+#notesListContainer .note .btn-danger {
+  min-height: var(--compact-control-size);
+  min-width: var(--compact-control-size);
+  padding: 0;
+}
+
+#notesListContainer .note .btn-outline-danger i,
+#notesListContainer .note .btn-danger i {
   font-size: var(--font-size-xs);
-}
-
-.note-actions button i {
-  font-size: var(--font-size-sm);
-}
-
-.note .icon-btn {
-  min-width: 28px;
-  padding: var(--space-1) var(--space-2);
-}
-
-.note .icon-btn i {
-  font-size: var(--font-size-sm);
 }
 
 .icon-btn i {
   font-size: 1.1rem;
+}
+
+#sortBtn {
+  width: 4.875rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: var(--space-1);
+}
+
+#sortText {
+  width: 2.8rem;
+  text-align: center;
+  white-space: nowrap;
 }
 
 #toggleAllIcon {
@@ -291,8 +461,13 @@ a:focus-visible,
 }
 
 .check-btn {
+  align-items: center;
+  display: inline-flex;
   font-size: 1.35rem;
+  justify-content: center;
   line-height: 1;
+  min-height: var(--compact-control-size);
+  min-width: var(--compact-control-size);
   color: var(--text-placeholder);
   transition: color 0.15s;
   padding: 0;
@@ -302,6 +477,36 @@ a:focus-visible,
 
 .check-btn:hover { color: #e53935 !important; }
 .check-btn.checked { color: #e53935; }
+
+.priority-date {
+  align-items: center;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  font: inherit;
+  gap: var(--space-1);
+  justify-content: center;
+  margin: calc(var(--space-1) * -1);
+  min-height: var(--compact-control-size);
+  padding: var(--space-1);
+}
+
+.priority-date:hover {
+  background: var(--bg-hover);
+}
+
+.priority-dot {
+  background: var(--text-muted);
+  border-radius: 50%;
+  display: block;
+  height: 0.625rem;
+  width: 0.625rem;
+}
+
+.priority-low .priority-dot { background: #4caf50; }
+.priority-medium .priority-dot { background: var(--priority-medium); }
+.priority-high .priority-dot { background: #e53935; }
 
 .status-dot {
   width: 10px;
@@ -319,7 +524,7 @@ a:focus-visible,
 
 .note-date {
   font-size: 0.65rem;
-  color: #f5c542;
+  color: var(--date-color);
   flex-shrink: 0;
 }
 
@@ -356,6 +561,13 @@ a:focus-visible,
 #detailTitle a {
   color: inherit;
   text-decoration: underline;
+}
+
+.detail-date-range {
+  align-self: center;
+  color: var(--date-color);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
 }
 
 /* ---- LIGHT THEME BUTTON OVERRIDES ---- */
@@ -529,14 +741,19 @@ body.light-theme .btn-light {
 }
 
 #linkHoverTooltip button {
+  align-items: center;
   background: transparent;
   border: none;
   color: var(--text-secondary);
   cursor: pointer;
-  padding: 2px 4px;
   border-radius: 3px;
+  display: inline-flex;
   font-size: 0.75rem;
+  justify-content: center;
   line-height: 1;
+  min-height: var(--compact-control-size);
+  min-width: var(--compact-control-size);
+  padding: 0;
 }
 
 #linkHoverTooltip button:hover {

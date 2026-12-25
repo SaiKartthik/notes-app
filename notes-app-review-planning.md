@@ -983,13 +983,11 @@ Use colour sparingly: green for completed, red for destructive/critical, amber f
 ## 5. Priority indicators
 
 Use small dots rather than large badges:
-- Critical: red.
 - High: amber.
 - Medium: blue or purple.
 - Low: muted grey.
-- No priority: no dot.
 
-The current note model may not contain priority. If introduced, make it optional and backward-compatible. Do not show decorative dots without meaningful priority data or a way to set it. Provide an accessible label or tooltip. Ensure import/export preserves the field if added.
+The note model uses a backward-compatible `priority` field. Missing or legacy `critical` values normalize to `high`. Provide an accessible label or tooltip, and ensure import/export preserves the field.
 
 ## 6. Editor canvas
 
@@ -1192,7 +1190,7 @@ follow.
 - [x] 10. Remove the duplicate `updateToggleAllUI()` call.
 - [x] 11. Correct note drag-and-drop ordering when active/completed items are grouped.
 - [x] 12. Correct section drag-and-drop ordering when active/completed sections are grouped.
-- [ ] 13. Decide whether completed sections should have `completedAt`; implement consistently if needed.
+- [x] 13. Decide whether completed sections should have `completedAt`; implement consistently if needed.
 - [x] 14. Prevent stale page-title fetches from changing content that the user has edited.
 - [x] 15. Add safe handling for missing notes, missing sections, and invalid IDs.
 
@@ -1200,8 +1198,8 @@ follow.
 
 - [x] 16. Debounce content saves while typing.
 - [x] 17. Keep immediate persistence for create/delete/complete/import operations.
-- [ ] 18. Add export schema versioning and import migration.
-- [ ] 19. Add export/import round-trip tests.
+- [x] 18. Add export schema versioning and import migration.
+- [x] 19. Add export/import round-trip tests.
 - [ ] 20. Evaluate IndexedDB for larger note collections.
 
 #### Phase 4 — Interaction and accessibility
@@ -1216,17 +1214,17 @@ follow.
 #### Phase 5 — PWA reliability
 
 - [x] 27. Use app-specific cache names and delete only this app's old caches.
-- [ ] 28. Decide and implement one service-worker update policy.
+- [x] 28. Decide and implement one service-worker update policy.
 - [ ] 29. Precache required local assets and icons.
 - [ ] 30. Add an offline fallback for navigation requests if appropriate.
-- [ ] 31. Test fresh install, update, offline launch, and cache cleanup.
+- [x] 31. Test fresh install, update, offline launch, and cache cleanup.
 
 #### Phase 6 — Maintainability
 
 - [x] 32. Extract CSS from `index.html` into `styles.css`.
 - [x] 33. Split `app.js` into smaller modules.
-- [ ] 34. Add tests for data operations, import validation, ordering, and rendering helpers.
-- [ ] 35. Update the README with setup, architecture, data format, and known limitations.
+- [x] 34. Add tests for data operations, import validation, ordering, and rendering helpers.
+- [x] 35. Update the README with setup, architecture, data format, and known limitations.
 
 #### Phase 7 — Requested product features
 
@@ -1234,8 +1232,8 @@ follow.
 - [ ] 37. Extend the editor with checklists, bullet lists, numbered lists, code blocks, and formatted text while keeping rendering safe.
 - [ ] 38. Add independent pin and favourite states; pinned notes go above unpinned notes while preserving manual order within groups.
 - [ ] 39. Add per-note version snapshots, history preview, restore, retention limits, and storage-failure handling.
-- [ ] 40. Extend import/export migrations and tests for tags, pinning, favourites, rich content, and version-history policy.
-- [ ] 41. Remember the currently open note across reloads using browser storage only; do not include this UI state in JSON exports or imports.
+- [x] 40. Extend import/export migrations and tests for tags, pinning, favourites, rich content, and version-history policy.
+- [x] 41. Remember the currently open note across reloads using browser storage only; do not include this UI state in JSON exports or imports.
 
 ### Functional test checklist
 
@@ -1280,9 +1278,9 @@ follow.
 
 #### Palette and themes
 
-- [ ] Apply the approved Linear-inspired palette to the dark and light themes.
+- [x] Apply the approved Linear-inspired palette to the dark and light themes.
 - [ ] Review contrast and readability in both themes.
-- [ ] Keep green, red, amber, and accent colours reserved for their intended semantic states.
+- [x] Keep green, red, amber, and accent colours reserved for their intended semantic states.
 
 #### Typography, spacing, and layout
 
@@ -1292,9 +1290,9 @@ follow.
 
 #### Notes list
 
-- [ ] Make default note rows transparent or near-transparent with consistent height, padding, and alignment.
-- [ ] Add restrained hover and selected states, including a thin accent indicator for the selected note.
-- [ ] Keep note titles prominent while muting counts and dates.
+- [x] Make default note rows transparent or near-transparent with consistent height, padding, and alignment.
+- [x] Add restrained hover and selected states, including a thin accent indicator for the selected note.
+- [x] Keep note titles prominent while muting counts and dates.
 - [ ] Reveal secondary row actions on hover and keyboard focus, while keeping them visible on touch devices.
 - [ ] Make completed notes quieter without harming readability.
 - [ ] Verify long titles keep actions aligned and note drag-and-drop still works.
@@ -1309,8 +1307,8 @@ follow.
 
 #### Buttons, motion, and surfaces
 
-- [ ] Style ordinary, destructive, and icon-only controls consistently without reducing their usable hit areas.
-- [ ] Use a single icon family with aligned icon-only buttons and neutral styling for ordinary actions.
+- [x] Style ordinary, destructive, and icon-only controls consistently without reducing their usable hit areas.
+- [x] Use a single icon family with aligned icon-only buttons and neutral styling for ordinary actions.
 - [x] Add short, subtle transitions and a `prefers-reduced-motion: reduce` fallback.
 - [ ] Keep drag-and-drop responsive and preserve current note enter/exit animations.
 - [ ] Use thin, low-contrast scrollbars and keep the divider discoverable but visually quiet.
@@ -1318,7 +1316,7 @@ follow.
 #### Optional features
 
 - [ ] Add a compact/collapsible left-panel presentation without hiding existing actions, if approved.
-- [ ] Add priority indicators only after approving an optional, backward-compatible priority field.
+- [x] Add priority indicators only after approving an optional, backward-compatible priority field.
 
 ### Visual regression checklist
 

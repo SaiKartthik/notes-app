@@ -1,4 +1,4 @@
-import { MAX_PASTE_LENGTH, getImportData, isValidId, moveItem, uid } from "./js/data.js";
+import { MAX_PASTE_LENGTH, NOTE_PRIORITIES, getImportData, isValidId, moveItem, uid } from "./js/data.js";
 import { normalizeHttpUrl, renderLinks, renderMarkdown } from "./js/formatting.js";
 import {
   isQuotaError,
@@ -12,11 +12,17 @@ import {
 
 const CONTENT_SAVE_DELAY_MS = 500;
 const CURRENT_NOTE_STORAGE_KEY = "notes-current-note-id";
+const NOTE_SORT_STORAGE_KEY = "notes-sort-mode";
+const PRIORITY_CYCLE = NOTE_PRIORITIES.slice().reverse();
+const NOTE_SORT_MODES = Object.freeze(["manual", "date", "priority"]);
+const PRIORITY_RANK = Object.freeze({ high: 0, medium: 1, low: 2 });
+const SECTION_CONTENT_ANIMATION_MS = 160;
 
 let storageErrorShown = false;
 let contentSaveTimer = null;
 let notes = loadNotes();
 let currentNoteId = loadCurrentNoteId();
+let noteSortMode = loadNoteSortMode();
 let noteSearchQuery = "";
 
 let container;
@@ -28,6 +34,7 @@ const resizeHandle    = document.getElementById("resizeHandle");
 const scrollThumb     = document.getElementById("scrollThumb");
 const toggleAllIcon   = document.getElementById("toggleAllIcon");
 const toggleAllText   = document.getElementById("toggleAllText");
+const detailDateRange = document.getElementById("detailDateRange");
 
 function findNoteById(id) {
   if (!isValidId(id)) return null;
@@ -51,6 +58,34 @@ function setCurrentNoteId(noteId) {
   }
 }
 
+function loadNoteSortMode() {
+  const savedMode = loadStoredString(NOTE_SORT_STORAGE_KEY);
+  // Preserve the selected mode for browsers that received the former Name option.
+  if (savedMode === "name") return "date";
+  return NOTE_SORT_MODES.includes(savedMode) ? savedMode : "manual";
+}
+
+function setNoteSortMode(mode) {
+  noteSortMode = NOTE_SORT_MODES.includes(mode) ? mode : "manual";
+  persistStoredString(NOTE_SORT_STORAGE_KEY, noteSortMode);
+}
+
+function sortActiveNotes(activeNotes) {
+  if (noteSortMode === "manual") return activeNotes;
+  return [...activeNotes].sort((a, b) => {
+    if (noteSortMode === "priority") {
+      const rankDifference = (PRIORITY_RANK[a.priority] ?? Number.MAX_SAFE_INTEGER) -
+        (PRIORITY_RANK[b.priority] ?? Number.MAX_SAFE_INTEGER);
+      if (rankDifference !== 0) return rankDifference;
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    }
+    if (noteSortMode === "date") {
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    }
+    return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
+  });
+}
+
 function announce(message) {
   document.getElementById("announcements").textContent = message;
 }
@@ -64,6 +99,10 @@ function focusByDataAttribute(selector, attribute, value) {
 }
 
 function moveNoteWithKeyboard(note, direction) {
+  if (noteSortMode !== "manual") {
+    announce("Switch sorting to Manual before reordering notes.");
+    return;
+  }
   if (!note || note.completed) {
     announce("Completed notes are sorted automatically and cannot be reordered.");
     return;
@@ -96,6 +135,154 @@ function moveSectionWithKeyboard(note, section, direction) {
   render();
   focusByDataAttribute(".section-drag-handle", "sectionId", section.id);
   announce(`Moved section ${direction < 0 ? "up" : "down"}.`);
+}
+
+function clipboardHtmlToMarkdown(html) {
+  const parsedHtml = new DOMParser().parseFromString(html, "text/html");
+  const blockTags = new Set(["ADDRESS", "ARTICLE", "BLOCKQUOTE", "DIV", "LI", "P", "PRE", "SECTION"]);
+
+  const convertNode = (node) => {
+    if (node.nodeType === Node.TEXT_NODE) return node.nodeValue;
+    if (node.nodeType !== Node.ELEMENT_NODE) return "";
+
+    const tagName = node.tagName;
+    if (tagName === "BR") return "\n";
+
+    const childText = Array.from(node.childNodes).map(convertNode).join("");
+    if (tagName === "A") {
+      const href = normalizeHttpUrl(node.getAttribute("href"));
+      const label = childText.trim() || href;
+      if (!href) return childText;
+      return label === href ? href : `[${label}](${href})`;
+    }
+
+    // Each visual block ends one line. Adding a line both before and after it
+    // turns adjacent copied terminal commands into double-spaced text.
+    return blockTags.has(tagName) ? `${childText}\n` : childText;
+  };
+
+  return normalizeAdjacentLinkLines(Array.from(parsedHtml.body.childNodes)
+    .map(convertNode)
+    .join("")
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/\n+$/, ""));
+}
+
+function normalizeAdjacentLinkLines(text) {
+  return String(text).replace(
+    /^(\[[^\n]*\]\(https?:\/\/[^\s)]+\))\n{2,}(?=\[[^\n]*\]\(https?:\/\/)/gm,
+    "$1\n"
+  );
+}
+
+function animateSectionContent(content, collapsed) {
+  content.getAnimations?.().forEach((animation) => animation.cancel());
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reducedMotion || typeof content.animate !== "function") {
+    content.style.display = collapsed ? "none" : "block";
+    requestAnimationFrame(updateScrollThumb);
+    return;
+  }
+
+  if (collapsed) {
+    const animation = content.animate(
+      [
+        { opacity: 1, transform: "translateY(0)" },
+        { opacity: 0, transform: "translateY(-4px)" }
+      ],
+      { duration: SECTION_CONTENT_ANIMATION_MS, easing: "ease-in", fill: "none" }
+    );
+    animation.onfinish = () => {
+      content.style.display = "none";
+      requestAnimationFrame(updateScrollThumb);
+    };
+    return;
+  }
+
+  content.style.display = "block";
+  const animation = content.animate(
+    [
+      { opacity: 0, transform: "translateY(-4px)" },
+      { opacity: 1, transform: "translateY(0)" }
+    ],
+    { duration: SECTION_CONTENT_ANIMATION_MS, easing: "ease-out", fill: "none" }
+  );
+  animation.onfinish = () => requestAnimationFrame(updateScrollThumb);
+}
+
+function getSelectionOffsets(element) {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) return null;
+  const range = selection.getRangeAt(0);
+  if (!element.contains(range.startContainer) || !element.contains(range.endContainer)) return null;
+
+  const beforeStart = range.cloneRange();
+  beforeStart.selectNodeContents(element);
+  beforeStart.setEnd(range.startContainer, range.startOffset);
+  const beforeEnd = range.cloneRange();
+  beforeEnd.selectNodeContents(element);
+  beforeEnd.setEnd(range.endContainer, range.endOffset);
+  return { start: beforeStart.toString().length, end: beforeEnd.toString().length };
+}
+
+function selectEditorText(element, start, end) {
+  const textNode = element.firstChild;
+  if (!textNode) return;
+  const range = document.createRange();
+  range.setStart(textNode, Math.min(start, textNode.textContent.length));
+  range.setEnd(textNode, Math.min(end, textNode.textContent.length));
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+function applyEditorFormat(content, format) {
+  const text = content.innerText;
+  const offsets = getSelectionOffsets(content) || { start: text.length, end: text.length };
+  const selectedText = text.slice(offsets.start, offsets.end);
+  let replacement = selectedText;
+  let selectionStart = offsets.start;
+  let selectionEnd = offsets.end;
+
+  if (format === "bold" || format === "italic") {
+    const marker = format === "bold" ? "**" : "*";
+    const placeholder = format === "bold" ? "bold text" : "italic text";
+    const innerText = selectedText || placeholder;
+    replacement = `${marker}${innerText}${marker}`;
+    selectionStart += marker.length;
+    selectionEnd = selectionStart + innerText.length;
+  } else if (format === "heading") {
+    const innerText = selectedText || "Heading";
+    replacement = `# ${innerText}`;
+    selectionStart += 2;
+    selectionEnd = selectionStart + innerText.length;
+  } else if (format === "code") {
+    const innerText = selectedText || "code";
+    replacement = `\`\`\`\n${innerText}\n\`\`\``;
+    selectionStart += 4;
+    selectionEnd = selectionStart + innerText.length;
+  } else {
+    const prefix = format === "checklist" ? "- [ ] " : format === "bullet" ? "- " : null;
+    const lineStart = text.lastIndexOf("\n", Math.max(0, offsets.start - 1)) + 1;
+    const lineEndIndex = text.indexOf("\n", offsets.end);
+    const lineEnd = lineEndIndex === -1 ? text.length : lineEndIndex;
+    const sourceLines = text.slice(lineStart, lineEnd).split("\n");
+    const lines = sourceLines.length === 1 && sourceLines[0] === "" ? ["Item"] : sourceLines;
+    replacement = lines.map((line, index) => {
+      if (format === "numbered") return `${index + 1}. ${line}`;
+      return `${prefix}${line}`;
+    }).join("\n");
+    selectionStart = lineStart + (format === "numbered" ? 3 : prefix.length);
+    selectionEnd = lineStart + replacement.length;
+    content.innerText = text.slice(0, lineStart) + replacement + text.slice(lineEnd);
+    content.dispatchEvent(new Event("input", { bubbles: true }));
+    selectEditorText(content, selectionStart, selectionEnd);
+    return;
+  }
+
+  content.innerText = text.slice(0, offsets.start) + replacement + text.slice(offsets.end);
+  content.dispatchEvent(new Event("input", { bubbles: true }));
+  selectEditorText(content, selectionStart, selectionEnd);
 }
 
 function setToggleAllVisibility(visible, disabled = false) {
@@ -177,6 +364,17 @@ function render() {
     document.getElementById("detailTitle").innerHTML = renderLinks(
       currentNote.title
     );
+    const hasCompletionRange = currentNote.completed && currentNote.completedAt;
+    detailDateRange.hidden = !hasCompletionRange;
+    detailDateRange.textContent = hasCompletionRange
+      ? `${formatDate(currentNote.createdAt)}-${formatDate(currentNote.completedAt)}`
+      : "";
+    detailDateRange.setAttribute(
+      "aria-label",
+      hasCompletionRange
+        ? `Created ${formatDate(currentNote.createdAt)}. Completed ${formatDate(currentNote.completedAt)}.`
+        : ""
+    );
     renderNoteView(currentNoteId);
     panelLeft.classList.add("split");
     panelRight.classList.add("open");
@@ -193,6 +391,9 @@ function render() {
     panelRight.style.width = "";
     detailContainer.innerHTML = "";
     document.getElementById("detailTitle").innerHTML = "";
+    detailDateRange.hidden = true;
+    detailDateRange.textContent = "";
+    detailDateRange.removeAttribute("aria-label");
   }
   requestAnimationFrame(updateScrollThumb);
 }
@@ -227,7 +428,7 @@ function renderRoot() {
 
   container.innerHTML = "";
 
-  const active = visibleNotes.filter(n => !n.completed);
+  const active = sortActiveNotes(visibleNotes.filter(n => !n.completed));
   const done = visibleNotes.filter(n => n.completed)
     .sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
   const ordered = [...active, ...done];
@@ -246,10 +447,15 @@ function renderRoot() {
     card.className = "note d-flex justify-content-between align-items-center gap-2";
     if (note.completed) card.classList.add("note-completed");
     card.style.cursor = "pointer";
-    card.draggable = !note.completed && !query;
+    const canReorder = !note.completed && !query && noteSortMode === "manual";
+    card.draggable = canReorder;
     card.tabIndex = 0;
-    card.setAttribute("aria-label", `${note.title}. Press Enter to open. Press Alt and Up or Down Arrow to reorder.`);
-    card.setAttribute("aria-keyshortcuts", "Enter Alt+ArrowUp Alt+ArrowDown");
+    const priorityLabel = `${note.priority} priority. `;
+    const reorderHint = canReorder ? "Press Alt and Up or Down Arrow to reorder." : "";
+    card.setAttribute("aria-label", `${note.title}. ${priorityLabel}Press Enter to open. ${reorderHint}`.trim());
+    if (canReorder) {
+      card.setAttribute("aria-keyshortcuts", "Enter Alt+ArrowUp Alt+ArrowDown");
+    }
     card.dataset.id = note.id;
     if (note.id === currentNoteId) card.classList.add("note-active");
 
@@ -281,6 +487,10 @@ function renderRoot() {
         e.preventDefault();
         if (query) {
           announce("Clear the search before reordering notes.");
+          return;
+        }
+        if (noteSortMode !== "manual") {
+          announce("Switch sorting to Manual before reordering notes.");
           return;
         }
         moveNoteWithKeyboard(note, e.key === "ArrowUp" ? -1 : 1);
@@ -328,7 +538,6 @@ function renderRoot() {
       save();
       render();
     };
-
 
     // Folder title
     const title = document.createElement("div");
@@ -422,13 +631,33 @@ function renderRoot() {
       }, 2000);
     };
 
+    const priorityName = `${note.priority.charAt(0).toUpperCase()}${note.priority.slice(1)}`;
+    const priorityDate = document.createElement("button");
+    priorityDate.type = "button";
+    priorityDate.className = `priority-date note-date priority-${note.priority}`;
+    priorityDate.title = `Priority: ${priorityName}. Click to change.`;
+    priorityDate.setAttribute("aria-label", `Priority: ${priorityName}. Click to change.`);
+    priorityDate.dataset.tooltip = `Priority: ${priorityName}`;
+
+    const priorityDot = document.createElement("span");
+    priorityDot.className = "priority-dot";
+    priorityDot.setAttribute("aria-hidden", "true");
+
     const dateLabel = document.createElement("span");
-    dateLabel.className = "note-date";
     dateLabel.innerText = note.completed
       ? formatDate(note.completedAt)
       : formatDate(note.createdAt);
+    priorityDate.append(priorityDot, dateLabel);
+    priorityDate.onclick = (e) => {
+      e.stopPropagation();
+      const currentIndex = PRIORITY_CYCLE.indexOf(note.priority);
+      note.priority = PRIORITY_CYCLE[(currentIndex + 1) % PRIORITY_CYCLE.length];
+      save();
+      render();
+      announce(`Priority set to ${note.priority}.`);
+    };
 
-    right.append(dateLabel, count, deleteBtn);
+    right.append(priorityDate, count, deleteBtn);
     card.append(checkBtn, title, right);
     container.appendChild(card);
   });
@@ -547,10 +776,28 @@ sec.addEventListener("dragover", (e) => {
   const title = document.createElement("div");
 title.className = "note-title";
 title.contentEditable = false;
+title.draggable = false;
 title.innerHTML = renderLinks(section.title || "Untitled Section");
 title.style.cursor = "default";
 
+title.addEventListener("pointerdown", () => {
+  // A title is editable, not a drag target. Disable the parent handle before
+  // the browser can interpret a double-click as the beginning of a drag.
+  header.draggable = false;
+});
+
+title.addEventListener("pointerup", () => {
+  requestAnimationFrame(() => {
+    if (title.contentEditable !== "true") header.draggable = true;
+  });
+});
+
+title.addEventListener("pointercancel", () => {
+  if (title.contentEditable !== "true") header.draggable = true;
+});
+
 title.ondblclick = (e) => {
+  e.preventDefault();
   e.stopPropagation();
   title.innerText = section.title || "Untitled Section";
   title.contentEditable = true;
@@ -608,6 +855,7 @@ title.onkeydown = (e) => {
 title.onblur = () => {
   title.contentEditable = false;
   title.style.cursor = "default";
+  header.draggable = true;
   title.innerHTML = renderLinks(section.title || "Untitled Section");
 };
 
@@ -654,7 +902,7 @@ actions.appendChild(deleteBtn);
 
 
   const collapseBtn = document.createElement("button");
-  collapseBtn.className = "btn btn-outline-light btn-sm icon-btn";
+  collapseBtn.className = "btn btn-outline-light btn-sm icon-btn section-collapse-btn";
   collapseBtn.title = section.collapsed ? "Expand" : "Collapse";
   collapseBtn.setAttribute("aria-label", section.collapsed ? "Expand section" : "Collapse section");
 
@@ -664,7 +912,7 @@ actions.appendChild(deleteBtn);
 
   collapseBtn.onclick = () => {
     section.collapsed = !section.collapsed;
-    content.style.display = section.collapsed ? "none" : "block";
+    animateSectionContent(content, section.collapsed);
     icon.className = section.collapsed ? "bi bi-chevron-down" : "bi bi-chevron-up";
     collapseBtn.title = section.collapsed ? "Expand" : "Collapse";
     collapseBtn.setAttribute("aria-label", section.collapsed ? "Expand section" : "Collapse section");
@@ -687,11 +935,37 @@ actions.appendChild(deleteBtn);
   content.style.cursor = "text";
   content.innerHTML = renderMarkdown(section.content);
 
+  const editorHistory = [];
+  let editorHistoryIndex = -1;
+  const resetEditorHistory = (value) => {
+    editorHistory.length = 0;
+    editorHistory.push(value);
+    editorHistoryIndex = 0;
+  };
+  const recordEditorState = (value) => {
+    if (editorHistory[editorHistoryIndex] === value) return;
+    editorHistory.splice(editorHistoryIndex + 1);
+    editorHistory.push(value);
+    if (editorHistory.length > 100) editorHistory.shift();
+    editorHistoryIndex = editorHistory.length - 1;
+  };
+  const undoEditorChange = () => {
+    if (editorHistoryIndex <= 0) return;
+    editorHistoryIndex -= 1;
+    content.innerText = editorHistory[editorHistoryIndex];
+    section.content = content.innerText;
+    scheduleContentSave();
+    selectEditorText(content, content.innerText.length, content.innerText.length);
+  };
+
+
   const enterEditMode = (e) => {
     if (content.contentEditable === "true") return;
     if (e && e.target.closest("a[href]")) return;
     const scrollTop = detailContainer.scrollTop;
+    section.content = normalizeAdjacentLinkLines(section.content);
     content.innerText = section.content;
+    resetEditorHistory(section.content);
     content.contentEditable = true;
     content.focus({ preventScroll: true });
     const range = document.caretRangeFromPoint?.(e?.clientX, e?.clientY);
@@ -704,8 +978,16 @@ actions.appendChild(deleteBtn);
 
   content.oninput = () => {
     section.content = content.innerText;
+    recordEditorState(section.content);
     scheduleContentSave();
   };
+
+  content.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
+      event.preventDefault();
+      undoEditorChange();
+    }
+  });
 
   content.addEventListener("paste", (e) => {
     e.preventDefault();
@@ -717,16 +999,22 @@ actions.appendChild(deleteBtn);
       return;
     }
 
+    // Multiline clipboard text already carries the source's line boundaries.
+    // HTML block conversion can add breaks around links and nested containers.
+    if (/[\r\n]/.test(plain)) {
+      const text = plain.replace(/\r\n?/g, "\n").replace(/[\t \u00a0]+$/gm, "");
+      document.execCommand("insertText", false, text);
+      section.content = content.innerText;
+      recordEditorState(section.content);
+      save();
+      return;
+    }
+
     if (html) {
       const tmp = new DOMParser().parseFromString(html, "text/html");
       const anchors = tmp.querySelectorAll("a[href]");
       if (anchors.length > 0) {
-        const text = Array.from(anchors).map(a => {
-          const href = normalizeHttpUrl(a.getAttribute("href"));
-          const label = a.textContent.trim() || href;
-          if (!href) return label;
-          return label === href ? href : `[${label}](${href})`;
-        }).join(" ");
+        const text = clipboardHtmlToMarkdown(html);
         document.execCommand("insertText", false, text);
         section.content = content.innerText;
         save();
@@ -782,20 +1070,59 @@ actions.appendChild(deleteBtn);
 const searchBtn = document.getElementById("searchBtn");
 const searchBar = document.getElementById("searchBar");
 const searchNotes = document.getElementById("searchNotes");
+const sortBtn = document.getElementById("sortBtn");
+const sortIcon = document.getElementById("sortIcon");
+const sortText = document.getElementById("sortText");
+let searchCloseTimer = null;
+
+function updateSortButton() {
+  const config = {
+    manual: { label: "Manual", icon: "bi bi-sort-down" },
+    date: { label: "Date", icon: "bi bi-calendar-date" },
+    priority: { label: "Priority", icon: "bi bi-sort-down-alt" }
+  }[noteSortMode];
+  sortIcon.className = config.icon;
+  sortText.textContent = config.label;
+  sortBtn.title = `Sort notes: ${config.label}`;
+  sortBtn.setAttribute("aria-label", `Sort notes: ${config.label}. Click to change.`);
+}
 
 function setSearchOpen(open) {
-  searchBar.hidden = !open;
   searchBtn.setAttribute("aria-expanded", String(open));
   if (open) {
+    clearTimeout(searchCloseTimer);
+    searchBar.classList.remove("is-closing");
+    searchBar.classList.add("is-open");
+    searchBar.setAttribute("aria-hidden", "false");
+    searchNotes.disabled = false;
     requestAnimationFrame(() => searchNotes.focus());
   } else {
-    noteSearchQuery = "";
-    searchNotes.value = "";
-    render();
+    searchBar.classList.remove("is-open");
+    searchBar.classList.add("is-closing");
+    clearTimeout(searchCloseTimer);
+    searchCloseTimer = setTimeout(() => {
+      if (searchBar.classList.contains("is-open")) return;
+      searchBar.classList.remove("is-closing");
+      searchBar.setAttribute("aria-hidden", "true");
+      searchNotes.disabled = true;
+      noteSearchQuery = "";
+      searchNotes.value = "";
+      render();
+    }, 180);
   }
 }
 
-searchBtn.onclick = () => setSearchOpen(searchBar.hidden);
+searchBtn.onclick = () => setSearchOpen(!searchBar.classList.contains("is-open"));
+
+sortBtn.onclick = () => {
+  const currentIndex = NOTE_SORT_MODES.indexOf(noteSortMode);
+  setNoteSortMode(NOTE_SORT_MODES[(currentIndex + 1) % NOTE_SORT_MODES.length]);
+  updateSortButton();
+  render();
+  announce(`Incomplete notes sorted by ${noteSortMode}.`);
+};
+
+updateSortButton();
 
 searchNotes.addEventListener("input", () => {
   noteSearchQuery = searchNotes.value;
@@ -822,6 +1149,7 @@ function createNoteFromInput() {
     id: uid(),
     title,
     sections: [],
+    priority: "high",
     completed: false,
     createdAt: Date.now()
   };
@@ -947,10 +1275,24 @@ document.getElementById("toggleAll").onclick = () => {
   if (!note || note.sections.length <= 1) return;
 
   const shouldCollapse = note.sections.some(s => !s.collapsed);
+  const sectionContentById = new Map(
+    Array.from(detailContainer.querySelectorAll(".note-content"))
+      .map((content) => [content.closest("[data-section-id]")?.dataset.sectionId, content])
+  );
 
-  note.sections.forEach(s => (s.collapsed = shouldCollapse));
+  note.sections.forEach((section) => {
+    section.collapsed = shouldCollapse;
+    const content = sectionContentById.get(section.id);
+    if (content) animateSectionContent(content, shouldCollapse);
+  });
   save();
-  render();
+  updateToggleAllUI(shouldCollapse);
+  detailContainer.querySelectorAll(".section-collapse-btn").forEach((button) => {
+    const icon = button.querySelector("i");
+    if (icon) icon.className = shouldCollapse ? "bi bi-chevron-down" : "bi bi-chevron-up";
+    button.title = shouldCollapse ? "Expand" : "Collapse";
+    button.setAttribute("aria-label", shouldCollapse ? "Expand section" : "Collapse section");
+  });
 };
 
 function updateToggleAllUI(collapsed) {
@@ -1156,14 +1498,28 @@ function showLinkTooltip(element, target, editCb) {
   linkHoverTooltip.style.display = "flex";
 
   const rect = a.getBoundingClientRect();
-  linkHoverTooltip.style.left = `${rect.left}px`;
-  linkHoverTooltip.style.top  = `${rect.bottom + 4}px`;
+  const tooltipRect = linkHoverTooltip.getBoundingClientRect();
+  const viewportMargin = 8;
+  let left = rect.right + viewportMargin;
+  let top = rect.top + (rect.height - tooltipRect.height) / 2;
 
-  requestAnimationFrame(() => {
-    const tr = linkHoverTooltip.getBoundingClientRect();
-    if (tr.right > window.innerWidth)
-      linkHoverTooltip.style.left = `${window.innerWidth - tr.width - 8}px`;
-  });
+  if (left + tooltipRect.width > window.innerWidth - viewportMargin) {
+    left = rect.left - tooltipRect.width - viewportMargin;
+  }
+  if (left < viewportMargin) {
+    left = Math.max(viewportMargin, Math.min(
+      rect.left,
+      window.innerWidth - tooltipRect.width - viewportMargin
+    ));
+    top = rect.top - tooltipRect.height - viewportMargin;
+  }
+
+  top = Math.max(
+    viewportMargin,
+    Math.min(top, window.innerHeight - tooltipRect.height - viewportMargin)
+  );
+  linkHoverTooltip.style.left = `${Math.round(left)}px`;
+  linkHoverTooltip.style.top = `${Math.round(top)}px`;
 
   document.getElementById("linkHoverOpen").onclick = (ev) => {
     ev.stopPropagation();
