@@ -1094,7 +1094,11 @@ document.addEventListener("keydown", (event) => {
     menuToggle.focus();
   }
 });
-window.matchMedia("(max-width: 480px)").addEventListener("change", () => setMenuOpen(false));
+new ResizeObserver(() => {
+  if (headerActions.classList.contains("menu-open") && getComputedStyle(menuToggle).display === "none") {
+    setMenuOpen(false);
+  }
+}).observe(panelLeft);
 
 function updateSortButton() {
   const config = {

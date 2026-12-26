@@ -181,7 +181,7 @@ a:focus-visible,
   position: relative;
 }
 
-#menuToggle { display: none; }
+#menuToggle { display: none !important; }
 
 .search-bar {
   position: absolute;
@@ -738,9 +738,9 @@ body.light-theme .btn-light {
 
 }
 
-@media (max-width: 480px) {
+@container notes-panel (max-width: 30rem) {
   #panelLeft > .panel-header { position: relative; flex-wrap: nowrap; }
-  #menuToggle { display: inline-flex; }
+  #menuToggle { display: inline-flex !important; }
   #panelLeft .header-actions {
     display: none !important;
     position: absolute;
