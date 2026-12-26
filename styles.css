@@ -181,6 +181,8 @@ a:focus-visible,
   position: relative;
 }
 
+#menuToggle { display: none; }
+
 .search-bar {
   position: absolute;
   right: calc(100% + var(--space-2));
@@ -211,7 +213,7 @@ a:focus-visible,
 }
 
 /* Use the panel width, including when the desktop divider is moved. */
-@container notes-panel (max-width: 44rem) {
+@container notes-panel (max-width: 30rem) {
   .panel-header {
     flex-wrap: wrap;
   }
@@ -682,6 +684,24 @@ body.light-theme .btn-light {
 
 /* ---- MOBILE ---- */
 @media (max-width: 768px) {
+  :root {
+    --control-size: 2.75rem;
+    --compact-control-size: 2.5rem;
+  }
+
+  .panel-header {
+    padding: var(--space-3);
+  }
+
+  .add-note-input {
+    font-size: var(--font-size-md);
+    min-height: 2.75rem;
+  }
+
+  .add-note-button {
+    height: 2.75rem;
+  }
+
   .panel-left,
   .panel-right {
     position: absolute;
@@ -717,6 +737,29 @@ body.light-theme .btn-light {
   }
 
 }
+
+@media (max-width: 480px) {
+  #panelLeft > .panel-header { position: relative; flex-wrap: nowrap; }
+  #menuToggle { display: inline-flex; }
+  #panelLeft .header-actions {
+    display: none !important;
+    position: absolute;
+    z-index: 40;
+    right: var(--space-3);
+    top: calc(100% - var(--space-1));
+    width: min(18rem, calc(100vw - 1.5rem));
+    padding: var(--space-2);
+    background: var(--bg-card);
+    border: 1px solid var(--input-border);
+    border-radius: var(--radius-md);
+    box-shadow: 0 4px 16px rgba(0,0,0,.3);
+    justify-content: flex-start;
+  }
+  #panelLeft .header-actions.menu-open { display: flex !important; }
+  #panelLeft .search-bar { display: none; position: static; order: 2; transform: none; }
+  #panelLeft .search-bar.is-open { display: flex; flex-basis: 100%; width: 100%; transform: none; }
+}
+
 #linkHoverTooltip {
   display: none;
   position: fixed;

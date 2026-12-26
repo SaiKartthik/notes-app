@@ -1073,7 +1073,28 @@ const searchNotes = document.getElementById("searchNotes");
 const sortBtn = document.getElementById("sortBtn");
 const sortIcon = document.getElementById("sortIcon");
 const sortText = document.getElementById("sortText");
+const menuToggle = document.getElementById("menuToggle");
+const headerActions = document.getElementById("headerActions");
 let searchCloseTimer = null;
+
+function setMenuOpen(open) {
+  headerActions.classList.toggle("menu-open", open);
+  menuToggle.setAttribute("aria-expanded", String(open));
+  menuToggle.setAttribute("aria-label", open ? "Close options" : "Open options");
+  if (!open && searchBar.classList.contains("is-open")) setSearchOpen(false);
+}
+
+menuToggle.addEventListener("click", () => setMenuOpen(!headerActions.classList.contains("menu-open")));
+document.addEventListener("click", (event) => {
+  if (headerActions.classList.contains("menu-open") && !headerActions.contains(event.target) && !menuToggle.contains(event.target)) setMenuOpen(false);
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && headerActions.classList.contains("menu-open") && !searchBar.classList.contains("is-open")) {
+    setMenuOpen(false);
+    menuToggle.focus();
+  }
+});
+window.matchMedia("(max-width: 480px)").addEventListener("change", () => setMenuOpen(false));
 
 function updateSortButton() {
   const config = {
@@ -1132,6 +1153,7 @@ searchNotes.addEventListener("input", () => {
 searchNotes.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   e.preventDefault();
+  e.stopPropagation();
   setSearchOpen(false);
   searchBtn.focus();
 });

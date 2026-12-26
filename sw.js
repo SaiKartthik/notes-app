@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "notes-app-";
-const CACHE_NAME = `${CACHE_PREFIX}v84`;
+const CACHE_NAME = `${CACHE_PREFIX}v86`;
 
 const FILES_TO_CACHE = [
   "./",
