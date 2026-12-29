@@ -24,7 +24,7 @@
     href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css"
   />
 
-  <link rel="stylesheet" href="styles.css?v=88" />
+  <link rel="stylesheet" href="styles.css?v=89" />
 </head>
 
 <body>
@@ -37,6 +37,7 @@
   <div id="panelLeft" class="panel-left">
     <div class="panel-header">
       <h5 class="m-0 app-title"><img src="icon-192.png" class="app-logo" alt="">Notes</h5>
+      <div class="view-switch" role="group" aria-label="Choose note view"><button id="developerViewBtn" class="view-option is-active" type="button" aria-pressed="true"><i class="bi bi-code-slash" aria-hidden="true"></i><span>Developer</span></button><button id="liveViewBtn" class="view-option" type="button" aria-pressed="false"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i><span>Live</span></button></div>
       <button id="menuToggle" class="btn btn-outline-light icon-btn" type="button" aria-label="Open options" aria-expanded="false" aria-controls="headerActions"><i class="bi bi-list" aria-hidden="true"></i></button>
       <div id="headerActions" class="header-actions d-flex gap-2 flex-wrap">
         <div id="searchBar" class="search-bar" aria-hidden="true">
@@ -84,6 +85,7 @@
           <i class="bi bi-x-lg"></i>
         </button>
         <span id="detailTitle" class="m-0 fw-semibold text-truncate"></span>
+        <button id="editNoteTitleBtn" class="btn btn-outline-light btn-sm icon-btn title-edit-btn" type="button" title="Edit note heading" aria-label="Edit note heading"><i class="bi bi-pencil" aria-hidden="true"></i></button>
       </div>
       <div class="d-flex gap-2 flex-shrink-0">
         <span id="detailDateRange" class="detail-date-range" hidden></span>

@@ -35,6 +35,25 @@ const scrollThumb     = document.getElementById("scrollThumb");
 const toggleAllIcon   = document.getElementById("toggleAllIcon");
 const toggleAllText   = document.getElementById("toggleAllText");
 const detailDateRange = document.getElementById("detailDateRange");
+const developerViewBtn = document.getElementById("developerViewBtn");
+const liveViewBtn = document.getElementById("liveViewBtn");
+const editNoteTitleBtn = document.getElementById("editNoteTitleBtn");
+const VIEW_MODE_STORAGE_KEY = "notes-view-mode";
+let viewMode = loadStoredString(VIEW_MODE_STORAGE_KEY) === "live" ? "live" : "developer";
+
+function applyViewMode(mode) {
+  viewMode = mode === "live" ? "live" : "developer";
+  document.body.classList.toggle("live-mode", viewMode === "live");
+  developerViewBtn.classList.toggle("is-active", viewMode === "developer");
+  liveViewBtn.classList.toggle("is-active", viewMode === "live");
+  developerViewBtn.setAttribute("aria-pressed", String(viewMode === "developer"));
+  liveViewBtn.setAttribute("aria-pressed", String(viewMode === "live"));
+  persistStoredString(VIEW_MODE_STORAGE_KEY, viewMode);
+}
+developerViewBtn.addEventListener("click", () => applyViewMode("developer"));
+liveViewBtn.addEventListener("click", () => applyViewMode("live"));
+applyViewMode(viewMode);
+
 
 function findNoteById(id) {
   if (!isValidId(id)) return null;
@@ -444,7 +463,7 @@ function renderRoot() {
     }
 
     const card = document.createElement("section");
-    card.className = "note d-flex justify-content-between align-items-center gap-2";
+    card.className = "note note-root-card d-flex justify-content-between align-items-center gap-2";
     if (note.completed) card.classList.add("note-completed");
     card.style.cursor = "pointer";
     const canReorder = !note.completed && !query && noteSortMode === "manual";
@@ -659,6 +678,12 @@ function renderRoot() {
 
     right.append(priorityDate, count, deleteBtn);
     card.append(checkBtn, title, right);
+    const preview = document.createElement("div");
+    preview.className = "note-card-preview";
+    preview.textContent = note.sections
+      .map(section => String(section?.content || "").replace(/\s+/g, " ").trim())
+      .filter(Boolean).join(" · ").slice(0, 220) || "An empty note. Open to start writing.";
+    card.appendChild(preview);
     container.appendChild(card);
   });
 
@@ -1624,6 +1649,38 @@ document.addEventListener("keydown", (e) => {
 
 /* -------- DETAIL TITLE LINK TOOLTIP -------- */
 const detailTitleEl = document.getElementById("detailTitle");
+
+editNoteTitleBtn.addEventListener("click", () => {
+  const note = findNoteById(currentNoteId);
+  if (!note || detailTitleEl.isContentEditable) return;
+  const originalTitle = note.title;
+  detailTitleEl.textContent = originalTitle;
+  detailTitleEl.contentEditable = "true";
+  detailTitleEl.focus();
+  const range = document.createRange();
+  range.selectNodeContents(detailTitleEl);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+
+  const finish = (commit) => {
+    detailTitleEl.removeEventListener("keydown", onKeyDown);
+    detailTitleEl.removeEventListener("blur", onBlur);
+    detailTitleEl.contentEditable = "false";
+    const nextTitle = detailTitleEl.textContent.trim();
+    note.title = commit && nextTitle ? nextTitle : originalTitle;
+    if (commit && nextTitle && nextTitle !== originalTitle) save();
+    detailTitleEl.innerHTML = renderLinks(note.title);
+  };
+  const onKeyDown = (event) => {
+    if (event.key === "Enter") { event.preventDefault(); detailTitleEl.blur(); }
+    else if (event.key === "Escape") { event.preventDefault(); finish(false); }
+  };
+  const onBlur = () => finish(true);
+  detailTitleEl.addEventListener("keydown", onKeyDown);
+  detailTitleEl.addEventListener("blur", onBlur);
+});
+
 attachLinkTooltip(detailTitleEl, (oldText, href) => {
   const note = findNoteById(currentNoteId);
   if (!note) return;
