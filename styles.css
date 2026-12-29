@@ -133,7 +133,6 @@ a:focus-visible,
 }
 
 .panel-left.split {
-  width: 50%;
   min-width: 200px;
   border-right: var(--border-width) solid var(--border);
 }
@@ -145,10 +144,6 @@ a:focus-visible,
   width: 0;
   overflow: hidden;
   transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.panel-right.open {
-  width: 50%;
 }
 
 .panel-header {
@@ -311,6 +306,23 @@ a:focus-visible,
   word-break: break-word;
   overflow-wrap: break-word;
   min-width: 0;
+}
+
+.section-drag-handle {
+  border-bottom: 2px solid #3a3a3a;
+  padding-bottom: 10px;
+  margin-bottom: 2px;
+}
+
+.section-heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.section-title-input {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-md);
 }
 
 .section-drag-handle .note-title {
@@ -822,24 +834,107 @@ body.light-theme .btn-light {
 }
 
 
-/* Selectable Developer and Live note views */
+/* Note detail views */
+.detail-view-bar {
+  background: var(--bg);
+  border-bottom: var(--border-width) solid var(--border);
+  padding: var(--space-2) var(--space-3);
+}
+
 .view-switch{display:inline-flex;align-items:center;gap:3px;padding:3px;border:1px solid var(--border);border-radius:999px;background:var(--bg-card);flex-shrink:0}
 .view-option{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:0 11px;border:0;border-radius:999px;background:transparent;color:var(--text-secondary);font:inherit;font-size:.76rem;cursor:pointer}
 .view-option.is-active{background:var(--bg-active);color:var(--text);box-shadow:0 1px 4px #0001}
-.title-edit-btn{width:1.9rem;height:1.9rem;min-width:1.9rem}
-#detailTitle[contenteditable="true"]{min-width:4rem;border-bottom:1px solid var(--accent);outline:none;cursor:text;white-space:normal}
-.note-card-preview{display:none}
-body.live-mode{--bg:#f6f3ef;--bg-card:#fff;--bg-hover:#f3eee8;--bg-active:#f1e7dc;--border:#e9e2da;--text:#292621;--text-secondary:#716b64;--text-muted:#999087;--text-placeholder:#999087;--accent:#a56c43;background:var(--bg);color:var(--text)}
-body.live-mode .panel-left,body.live-mode .panel-right{background:var(--bg)}
-body.live-mode .panel-header{background:linear-gradient(180deg,#f6c28e,#fffaf5);border-bottom-color:transparent;color:#292621}
-body.live-mode .panel-header .btn-outline-light{color:#51483f;border-color:#51483f33}
-body.live-mode .add-note-bar{background:#fffaf5;border-bottom-color:var(--border)}
-body.live-mode .add-note-input{background:#fff;color:#292621;border-color:var(--border);border-radius:10px}
-body.live-mode #notesListContainer{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr));align-content:start;gap:1rem;padding:1.25rem}
-body.live-mode #notesListContainer>.note-root-card{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto 1fr;align-items:start!important;gap:.65rem .6rem!important;min-height:175px;margin:0;padding:1rem;border:1px solid var(--border);border-radius:14px;background:#fff;color:#292621;box-shadow:0 3px 12px #3e2f200b}
-body.live-mode .note-root-card .note-title{color:#38312b;font-size:.96rem;font-weight:650;line-height:1.4;overflow-wrap:anywhere}
-body.live-mode .note-root-card .note-card-preview{display:-webkit-box;grid-column:1/-1;min-height:72px;overflow:hidden;color:#766f68;font-size:.83rem;line-height:1.65;-webkit-line-clamp:4;-webkit-box-orient:vertical}
-body.live-mode .note-root-card .note-count{color:#91877d}
-body.live-mode .panel-right .panel-header{background:#fffaf5}
-body.live-mode .panel-right .panel-content{background:#fff}
-@media(max-width:768px){.view-option{padding-inline:8px}.view-option span{display:none}body.live-mode #notesListContainer{grid-template-columns:1fr;gap:.75rem;padding:.85rem}body.live-mode #notesListContainer>.note-root-card{min-height:140px}}
+.detail-header {
+  flex-wrap: wrap;
+}
+
+.detail-heading {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.detail-header-actions {
+  margin-inline-start: auto;
+}
+
+#detailTitle {
+  cursor: text;
+}
+
+#detailTitleInput {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: var(--font-size-md);
+}
+
+.title-edit-btn {
+  flex-shrink: 0;
+}
+
+#editNoteTitleBtn[hidden] {
+  display: none;
+}
+
+/* Live mode lays out the same section cards in a responsive grid. */
+.panel-right.live-mode .panel-content {
+  background: var(--bg);
+}
+
+.panel-right.live-mode .detail-sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  align-items: start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.panel-right.live-mode .detail-sections > .note {
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--bg-card) 45%, var(--bg-code));
+  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+}
+
+.panel-right.live-mode .section-heading .note-title {
+  font-weight: 650;
+}
+
+.panel-right.live-mode .note-content {
+  /* The Developer collapse state does not hide Live previews. */
+  display: block !important;
+  margin: var(--space-1) 0 0;
+  min-height: 5.5rem;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-xs);
+}
+
+.panel-right.live-mode .note-content:not([contenteditable="true"]) {
+  max-height: 8rem;
+  overflow: auto;
+}
+
+.panel-right.live-mode .section-drag-handle {
+  justify-content: flex-start !important;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-2);
+  border: 0;
+}
+
+.panel-right.live-mode .section-heading:not(:has(.section-title-input:focus)) {
+  flex: 0 1 auto;
+}
+
+.panel-right.live-mode #toggleAll,
+.panel-right.live-mode .section-collapse-btn,
+.panel-right.live-mode .section-delete-btn {
+  display: none;
+}
+
+.panel-right.live-mode .detail-sections > :not(.note) {
+  grid-column: 1 / -1;
+}

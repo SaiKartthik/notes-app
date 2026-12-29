@@ -9,7 +9,6 @@
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#000000">
-  <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
 
@@ -25,7 +24,7 @@
     href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css"
   />
 
-  <link rel="stylesheet" href="styles.css?v=89" />
+  <link rel="stylesheet" href="styles.css?v=100" />
 </head>
 
 <body>
@@ -38,7 +37,6 @@
   <div id="panelLeft" class="panel-left">
     <div class="panel-header">
       <h5 class="m-0 app-title"><img src="icon-192.png" class="app-logo" alt="">Notes</h5>
-      <div class="view-switch" role="group" aria-label="Choose note view"><button id="developerViewBtn" class="view-option is-active" type="button" aria-pressed="true"><i class="bi bi-code-slash" aria-hidden="true"></i><span>Developer</span></button><button id="liveViewBtn" class="view-option" type="button" aria-pressed="false"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i><span>Live</span></button></div>
       <button id="menuToggle" class="btn btn-outline-light icon-btn" type="button" aria-label="Open options" aria-expanded="false" aria-controls="headerActions"><i class="bi bi-list" aria-hidden="true"></i></button>
       <div id="headerActions" class="header-actions d-flex gap-2 flex-wrap">
         <div id="searchBar" class="search-bar" aria-hidden="true">
@@ -80,15 +78,16 @@
 
   <!-- RIGHT PANEL: note detail -->
   <div id="panelRight" class="panel-right">
-    <div class="panel-header">
-      <div class="d-flex align-items-center gap-2" style="min-width:0; overflow:hidden;">
+    <div class="panel-header detail-header">
+      <div class="detail-heading d-flex align-items-center gap-2">
         <button id="closeDetail" class="btn btn-outline-light btn-sm icon-btn flex-shrink-0" title="Close" aria-label="Close note details">
           <i class="bi bi-x-lg"></i>
         </button>
         <span id="detailTitle" class="m-0 fw-semibold text-truncate"></span>
+        <input id="detailTitleInput" class="add-note-input" type="text" aria-label="Note title" enterkeyhint="done" hidden />
         <button id="editNoteTitleBtn" class="btn btn-outline-light btn-sm icon-btn title-edit-btn" type="button" title="Edit note heading" aria-label="Edit note heading"><i class="bi bi-pencil" aria-hidden="true"></i></button>
       </div>
-      <div class="d-flex gap-2 flex-shrink-0">
+      <div class="detail-header-actions d-flex gap-2 flex-shrink-0">
         <span id="detailDateRange" class="detail-date-range" hidden></span>
         <button id="toggleAll" class="btn btn-outline-light btn-sm icon-btn" title="Collapse all" aria-label="Collapse all sections">
           <i id="toggleAllIcon" class="bi bi-arrows-collapse"></i>
@@ -99,7 +98,19 @@
         </button>
       </div>
     </div>
-    <div id="notesDetailContainer" class="panel-content"></div>
+    <div class="detail-view-bar">
+      <div class="view-switch" role="group" aria-label="Choose note detail view">
+        <button id="developerViewBtn" class="view-option is-active" type="button" aria-pressed="true">
+          <i class="bi bi-code-slash" aria-hidden="true"></i><span>Developer</span>
+        </button>
+        <button id="liveViewBtn" class="view-option" type="button" aria-pressed="false">
+          <i class="bi bi-grid-3x3-gap" aria-hidden="true"></i><span>Live</span>
+        </button>
+      </div>
+    </div>
+    <div id="notesDetailContainer" class="panel-content">
+      <div id="detailSections" class="detail-sections"></div>
+    </div>
   </div>
 
 </div>
@@ -130,7 +141,7 @@
       <div style="color:var(--text); font-weight:600; margin-bottom:4px;">📄 Note Detail (right panel)</div>
       <table style="width:100%; border-collapse:collapse; margin-bottom:12px;">
         <tr><td style="padding:2px 8px 2px 0; color:var(--accent); white-space:nowrap;">Click content</td><td>Edit section content</td></tr>
-        <tr><td style="padding:2px 8px 2px 0; color:var(--accent); white-space:nowrap;">Double click title</td><td>Rename section</td></tr>
+        <tr><td style="padding:2px 8px 2px 0; color:var(--accent); white-space:nowrap;">Click title or pencil</td><td>Rename section</td></tr>
         <tr><td style="padding:2px 8px 2px 0; color:var(--accent); white-space:nowrap;">Drag section</td><td>Reorder sections</td></tr>
         <tr><td style="padding:2px 8px 2px 0; color:var(--accent); white-space:nowrap;">Alt + ↑ / ↓</td><td>Move the focused section header</td></tr>
         <tr><td style="padding:2px 8px 2px 0; color:var(--accent); white-space:nowrap;">∧ / ∨ button</td><td>Collapse / expand section</td></tr>
@@ -211,12 +222,12 @@
   </div>
 </div>
 
-<script type="module" src="app.js?v=90"></script>
+<script type="module" src="app.js?v=100"></script>
 <script>
   let newWorker;
 
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js").then(registration => {
+    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then(registration => {
       registration.addEventListener("updatefound", () => {
         newWorker = registration.installing;
         newWorker.addEventListener("statechange", () => {

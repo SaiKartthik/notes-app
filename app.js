@@ -11,6 +11,7 @@ import {
 } from "./js/storage.js";
 
 const CONTENT_SAVE_DELAY_MS = 500;
+const DEFAULT_PANEL_SPLIT = (40 / (40 + 70)) * 100;
 const CURRENT_NOTE_STORAGE_KEY = "notes-current-note-id";
 const NOTE_SORT_STORAGE_KEY = "notes-sort-mode";
 const PRIORITY_CYCLE = NOTE_PRIORITIES.slice().reverse();
@@ -28,6 +29,7 @@ let noteSearchQuery = "";
 let container;
 const listContainer   = document.getElementById("notesListContainer");
 const detailContainer = document.getElementById("notesDetailContainer");
+const detailSections = document.getElementById("detailSections");
 const panelLeft       = document.getElementById("panelLeft");
 const panelRight      = document.getElementById("panelRight");
 const resizeHandle    = document.getElementById("resizeHandle");
@@ -37,18 +39,21 @@ const toggleAllText   = document.getElementById("toggleAllText");
 const detailDateRange = document.getElementById("detailDateRange");
 const developerViewBtn = document.getElementById("developerViewBtn");
 const liveViewBtn = document.getElementById("liveViewBtn");
+const detailHeadingElement = document.getElementById("detailTitle");
+const detailTitleInput = document.getElementById("detailTitleInput");
 const editNoteTitleBtn = document.getElementById("editNoteTitleBtn");
 const VIEW_MODE_STORAGE_KEY = "notes-view-mode";
 let viewMode = loadStoredString(VIEW_MODE_STORAGE_KEY) === "live" ? "live" : "developer";
 
 function applyViewMode(mode) {
   viewMode = mode === "live" ? "live" : "developer";
-  document.body.classList.toggle("live-mode", viewMode === "live");
+  panelRight.classList.toggle("live-mode", viewMode === "live");
   developerViewBtn.classList.toggle("is-active", viewMode === "developer");
   liveViewBtn.classList.toggle("is-active", viewMode === "live");
   developerViewBtn.setAttribute("aria-pressed", String(viewMode === "developer"));
   liveViewBtn.setAttribute("aria-pressed", String(viewMode === "live"));
   persistStoredString(VIEW_MODE_STORAGE_KEY, viewMode);
+  detailContainer.scrollTop = 0;
 }
 developerViewBtn.addEventListener("click", () => applyViewMode("developer"));
 liveViewBtn.addEventListener("click", () => applyViewMode("live"));
@@ -69,6 +74,7 @@ function loadCurrentNoteId() {
 }
 
 function setCurrentNoteId(noteId) {
+  if (noteId !== currentNoteId) detailTitleInput.blur();
   currentNoteId = noteId;
   if (noteId === null) {
     removeStoredValue(CURRENT_NOTE_STORAGE_KEY);
@@ -376,11 +382,11 @@ function render() {
     if (!history.state?.noteOpen) {
       history.pushState({ noteOpen: true }, "");
     }
-    container = detailContainer;
+    container = detailSections;
     container.innerHTML = "";
     detailContainer.classList.add("note-enter");
     setTimeout(() => detailContainer.classList.remove("note-enter"), 180);
-    document.getElementById("detailTitle").innerHTML = renderLinks(
+    detailHeadingElement.innerHTML = renderLinks(
       currentNote.title
     );
     const hasCompletionRange = currentNote.completed && currentNote.completedAt;
@@ -398,18 +404,15 @@ function render() {
     panelLeft.classList.add("split");
     panelRight.classList.add("open");
     resizeHandle.classList.add("active");
-    const savedSplit = parseFloat(localStorage.getItem("panelSplit"));
-    if (!isNaN(savedSplit)) {
-      setPanelSplit(savedSplit);
-    }
+    setPanelSplit(loadPanelSplit());
   } else {
     panelLeft.classList.remove("split");
     panelRight.classList.remove("open");
     resizeHandle.classList.remove("active");
     panelLeft.style.width = "";
     panelRight.style.width = "";
-    detailContainer.innerHTML = "";
-    document.getElementById("detailTitle").innerHTML = "";
+    detailSections.innerHTML = "";
+    detailHeadingElement.innerHTML = "";
     detailDateRange.hidden = true;
     detailDateRange.textContent = "";
     detailDateRange.removeAttribute("aria-label");
@@ -678,12 +681,6 @@ function renderRoot() {
 
     right.append(priorityDate, count, deleteBtn);
     card.append(checkBtn, title, right);
-    const preview = document.createElement("div");
-    preview.className = "note-card-preview";
-    preview.textContent = note.sections
-      .map(section => String(section?.content || "").replace(/\s+/g, " ").trim())
-      .filter(Boolean).join(" · ").slice(0, 220) || "An empty note. Open to start writing.";
-    card.appendChild(preview);
     container.appendChild(card);
   });
 
@@ -799,105 +796,89 @@ sec.addEventListener("dragover", (e) => {
   };
 
   const title = document.createElement("div");
-title.className = "note-title";
-title.contentEditable = false;
-title.draggable = false;
-title.innerHTML = renderLinks(section.title || "Untitled Section");
-title.style.cursor = "default";
+  title.className = "note-title";
+  function updateSectionTitle() {
+    const label = section.title || "Untitled Section";
+    title.innerHTML = renderLinks(label);
+    header.setAttribute("aria-label", `${label}. Press Alt and Up or Down Arrow to reorder.`);
+  }
 
-title.addEventListener("pointerdown", () => {
-  // A title is editable, not a drag target. Disable the parent handle before
-  // the browser can interpret a double-click as the beginning of a drag.
-  header.draggable = false;
-});
+  updateSectionTitle();
 
-title.addEventListener("pointerup", () => {
-  requestAnimationFrame(() => {
-    if (title.contentEditable !== "true") header.draggable = true;
+  const titleInput = document.createElement("input");
+  titleInput.className = "add-note-input section-title-input";
+  titleInput.type = "text";
+  titleInput.maxLength = 100;
+  titleInput.enterKeyHint = "done";
+  titleInput.setAttribute("aria-label", "Section title");
+  titleInput.hidden = true;
+
+  const editTitleBtn = document.createElement("button");
+  editTitleBtn.type = "button";
+  editTitleBtn.className = "btn btn-outline-light btn-sm icon-btn section-title-edit";
+  editTitleBtn.title = "Rename section";
+  editTitleBtn.setAttribute("aria-label", "Rename section");
+  editTitleBtn.innerHTML = '<i class="bi bi-pencil" aria-hidden="true"></i>';
+
+  function editSectionTitle() {
+    if (!titleInput.hidden) return;
+    header.draggable = false;
+    titleInput.value = section.title;
+    title.hidden = true;
+    titleInput.hidden = false;
+    titleInput.focus();
+    titleInput.select();
+  }
+
+  function finishSectionTitle(commit) {
+    if (titleInput.hidden) return;
+    const nextTitle = titleInput.value.trim();
+    if (commit && nextTitle && nextTitle !== section.title) {
+      section.title = nextTitle.slice(0, titleInput.maxLength);
+      save();
+    }
+    titleInput.hidden = true;
+    updateSectionTitle();
+    title.hidden = false;
+    header.draggable = true;
+  }
+
+  title.addEventListener("pointerdown", () => { header.draggable = false; });
+  for (const eventName of ["pointerup", "pointercancel", "pointerleave"]) {
+    title.addEventListener(eventName, () => { header.draggable = titleInput.hidden; });
+  }
+  title.addEventListener("click", (event) => {
+    if (!event.target.closest("a[href]") && window.getSelection()?.isCollapsed) {
+      editSectionTitle();
+    }
   });
-});
+  editTitleBtn.addEventListener("click", editSectionTitle);
+  titleInput.addEventListener("blur", () => finishSectionTitle(true));
+  titleInput.addEventListener("keydown", (event) => {
+    if (event.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
+    event.preventDefault();
+    finishSectionTitle(event.key === "Enter");
+    if (event.key === "Enter" && (!section.collapsed || viewMode === "live")) {
+      enterEditMode();
+    } else {
+      editTitleBtn.focus();
+    }
+  });
 
-title.addEventListener("pointercancel", () => {
-  if (title.contentEditable !== "true") header.draggable = true;
-});
-
-title.ondblclick = (e) => {
-  e.preventDefault();
-  e.stopPropagation();
-  title.innerText = section.title || "Untitled Section";
-  title.contentEditable = true;
-  title.style.cursor = "text";
-  title.focus();
-  const range = document.createRange();
-  range.selectNodeContents(title);
-  range.collapse(false);
-  const sel = window.getSelection();
-  sel.removeAllRanges();
-  sel.addRange(range);
-};
-
-// Enforce single line + max 50 chars
-title.oninput = () => {
-  let text = title.innerText.replace(/\n/g, ""); // remove newlines
-
-  if (text.length > 100) {
-    text = text.slice(0, 100);
-  }
-
-  // Avoid cursor jump if no change
-  if (title.innerText !== text) {
-    title.innerText = text;
-
-    // place caret at end
-    const range = document.createRange();
-    range.selectNodeContents(title);
-    range.collapse(false);
-    const sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
-  }
-
-  section.title = text;
-  save();
-};
-
-// Prevent Enter from creating new line
-title.onkeydown = (e) => {
-  if (e.key === "Enter") {
-    e.preventDefault();
-    title.blur();
-
-    // Move focus to content editor
-    requestAnimationFrame(() => {
-      content.focus();
-    });
-  }
-  if (e.key === "Escape") {
-    title.blur();
-  }
-};
-
-title.onblur = () => {
-  title.contentEditable = false;
-  title.style.cursor = "default";
-  header.draggable = true;
-  title.innerHTML = renderLinks(section.title || "Untitled Section");
-};
-
-attachLinkTooltip(title, (oldText, href) => {
-  editLink(oldText, href,
-    () => section.title || "",
-    (v) => { section.title = v; },
-    () => { title.innerHTML = renderLinks(section.title || "Untitled Section"); }
-  );
-});
-
+  attachLinkTooltip(title, (oldText, href) => {
+    editLink(oldText, href,
+      () => section.title || "",
+      (v) => { section.title = v; },
+      updateSectionTitle
+    );
+  });
 
   const actions = document.createElement("div");
-  actions.className = "note-actions";
+  actions.className = "note-actions flex-shrink-0";
+  actions.appendChild(editTitleBtn);
 
   const deleteBtn = document.createElement("button");
-deleteBtn.className = "btn btn-outline-danger btn-sm icon-btn";
+  deleteBtn.className = "btn btn-outline-danger btn-sm icon-btn section-delete-btn";
 deleteBtn.title = "Delete section";
 deleteBtn.setAttribute("aria-label", "Delete section");
 deleteBtn.innerHTML = `<i class="bi bi-trash"></i>`;
@@ -946,11 +927,8 @@ actions.appendChild(deleteBtn);
 
   actions.appendChild(collapseBtn);
   const headerLeft = document.createElement("div");
-  headerLeft.className = "d-flex align-items-center gap-2";
-  header.style.borderBottom = "2px solid #3a3a3a";
-  header.style.paddingBottom = "10px";
-  header.style.marginBottom = "2px";
-  headerLeft.append(sectionCheckBtn, title);
+  headerLeft.className = "section-heading d-flex align-items-center gap-2";
+  headerLeft.append(sectionCheckBtn, title, titleInput);
   header.append(headerLeft, actions);
 
   const content = document.createElement("div");
@@ -987,6 +965,9 @@ actions.appendChild(deleteBtn);
   const enterEditMode = (e) => {
     if (content.contentEditable === "true") return;
     if (e && e.target.closest("a[href]")) return;
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed &&
+        content.contains(selection.anchorNode) && content.contains(selection.focusNode)) return;
     const scrollTop = detailContainer.scrollTop;
     section.content = normalizeAdjacentLinkLines(section.content);
     content.innerText = section.content;
@@ -1265,15 +1246,7 @@ document.getElementById("addSectionBtn").onclick = () => {
       `.note[data-section-id="${newSection.id}"]`
     );
     if (!sectionEl) return;
-    const titleEl = sectionEl.querySelector(".note-title");
-    if (!titleEl) return;
-    titleEl.contentEditable = true;
-    titleEl.focus();
-    const range = document.createRange();
-    range.selectNodeContents(titleEl);
-    const sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
+    sectionEl.querySelector(".section-title-edit")?.click();
   });
 };
 
@@ -1315,7 +1288,7 @@ document.getElementById("importNotes").onchange = (e) => {
 };
 
 document.getElementById("exportNotes").onclick = () => {
-  const panelSplit = parseFloat(localStorage.getItem("panelSplit")) || 50;
+  const panelSplit = loadPanelSplit();
   const exportData = { notes, panelSplit };
 
   const blob = new Blob(
@@ -1441,6 +1414,13 @@ scrollThumb.addEventListener("lostpointercapture", endScrollDrag);
 /* -------- PANEL RESIZE -------- */
 let isDragging = false;
 let resizePointerId = null;
+
+function loadPanelSplit() {
+  const savedSplit = Number.parseFloat(loadStoredString("panelSplit"));
+  return Number.isFinite(savedSplit) && savedSplit >= 20 && savedSplit <= 80
+    ? savedSplit
+    : DEFAULT_PANEL_SPLIT;
+}
 
 function setPanelSplit(leftPct, persist = false) {
   const split = Math.min(Math.max(leftPct, 20), 80);
@@ -1655,38 +1635,63 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && activeModal === helpModal) closeHelp();
 });
 
-/* -------- DETAIL TITLE LINK TOOLTIP -------- */
-const detailHeadingElement = document.getElementById("detailTitle");
-
-editNoteTitleBtn.addEventListener("click", () => {
+/* -------- DETAIL TITLE -------- */
+function editDetailHeading() {
   const note = findNoteById(currentNoteId);
-  if (!note || detailHeadingElement.isContentEditable) return;
-  const originalTitle = note.title;
-  detailHeadingElement.textContent = originalTitle;
-  detailHeadingElement.contentEditable = "true";
-  detailHeadingElement.focus();
-  const range = document.createRange();
-  range.selectNodeContents(detailHeadingElement);
-  const selection = window.getSelection();
-  selection.removeAllRanges();
-  selection.addRange(range);
+  if (!note || !detailTitleInput.hidden) return;
 
-  const finish = (commit) => {
-    detailHeadingElement.removeEventListener("keydown", onKeyDown);
-    detailHeadingElement.removeEventListener("blur", onBlur);
-    detailHeadingElement.contentEditable = "false";
-    const nextTitle = detailHeadingElement.textContent.trim();
-    note.title = commit && nextTitle ? nextTitle : originalTitle;
-    if (commit && nextTitle && nextTitle !== originalTitle) save();
+  detailTitleInput.value = note.title;
+  detailHeadingElement.hidden = true;
+  editNoteTitleBtn.hidden = true;
+  detailTitleInput.hidden = false;
+  detailTitleInput.focus();
+  detailTitleInput.select();
+
+  function finish(commit, restoreFocus) {
+    detailTitleInput.removeEventListener("keydown", onKeyDown);
+    detailTitleInput.removeEventListener("blur", onBlur);
+
+    const nextTitle = detailTitleInput.value.trim();
+    if (commit && nextTitle && nextTitle !== note.title) {
+      const oldTitle = note.title;
+      note.title = nextTitle;
+      save();
+      const card = listContainer.querySelector(".note-active");
+      const title = card?.querySelector(".note-title");
+      if (title) {
+        title.innerHTML = renderLinks(nextTitle);
+        const label = card.getAttribute("aria-label");
+        card.setAttribute("aria-label", nextTitle + label.slice(oldTitle.length));
+      }
+      announce("Note title updated.");
+    }
+
+    detailTitleInput.hidden = true;
     detailHeadingElement.innerHTML = renderLinks(note.title);
-  };
-  const onKeyDown = (event) => {
-    if (event.key === "Enter") { event.preventDefault(); detailHeadingElement.blur(); }
-    else if (event.key === "Escape") { event.preventDefault(); finish(false); }
-  };
-  const onBlur = () => finish(true);
-  detailHeadingElement.addEventListener("keydown", onKeyDown);
-  detailHeadingElement.addEventListener("blur", onBlur);
+    detailHeadingElement.hidden = false;
+    editNoteTitleBtn.hidden = false;
+    if (restoreFocus) editNoteTitleBtn.focus();
+  }
+
+  function onKeyDown(event) {
+    if (event.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
+    event.preventDefault();
+    finish(event.key === "Enter", true);
+  }
+
+  function onBlur() {
+    finish(true, false);
+  }
+
+  detailTitleInput.addEventListener("keydown", onKeyDown);
+  detailTitleInput.addEventListener("blur", onBlur);
+}
+
+editNoteTitleBtn.addEventListener("click", editDetailHeading);
+detailHeadingElement.addEventListener("click", (event) => {
+  if (!event.target.closest("a[href]") && window.getSelection()?.isCollapsed) {
+    editDetailHeading();
+  }
 });
 
 attachLinkTooltip(detailHeadingElement, (oldText, href) => {
