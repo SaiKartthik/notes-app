@@ -4,5 +4,5 @@ if [ "$1" = "kill" ]; then
     exit 0
 fi
 cd "$(dirname "$0")"
-nohup python3 -m http.server 9998 --bind 0.0.0.0 &>/dev/null &
+python3 -m http.server 9998 --bind 0.0.0.0
 echo "Server started at http://localhost:9998 (PID $!)"
