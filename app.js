@@ -37,26 +37,50 @@ const scrollThumb     = document.getElementById("scrollThumb");
 const toggleAllIcon   = document.getElementById("toggleAllIcon");
 const toggleAllText   = document.getElementById("toggleAllText");
 const detailDateRange = document.getElementById("detailDateRange");
-const developerViewBtn = document.getElementById("developerViewBtn");
-const liveViewBtn = document.getElementById("liveViewBtn");
+const viewOptions = document.querySelectorAll("button[data-view-mode]");
 const detailHeadingElement = document.getElementById("detailTitle");
 const detailTitleInput = document.getElementById("detailTitleInput");
 const editNoteTitleBtn = document.getElementById("editNoteTitleBtn");
+function updatePreviewFade(content) {
+  const hasMoreText = content.scrollHeight - content.clientHeight - content.scrollTop > 1;
+  content.classList.toggle("has-more-text", hasMoreText);
+}
+
+const previewResizeObserver = new ResizeObserver((entries) => {
+  entries.forEach(({ target }) => updatePreviewFade(target));
+});
+
 const VIEW_MODE_STORAGE_KEY = "notes-view-mode";
 let viewMode = loadStoredString(VIEW_MODE_STORAGE_KEY) === "live" ? "live" : "developer";
 
+let viewModeAnimation;
+
 function applyViewMode(mode) {
-  viewMode = mode === "live" ? "live" : "developer";
+  const nextMode = mode === "live" ? "live" : "developer";
+  const changed = nextMode !== viewMode;
+  viewMode = nextMode;
   panelRight.classList.toggle("live-mode", viewMode === "live");
-  developerViewBtn.classList.toggle("is-active", viewMode === "developer");
-  liveViewBtn.classList.toggle("is-active", viewMode === "live");
-  developerViewBtn.setAttribute("aria-pressed", String(viewMode === "developer"));
-  liveViewBtn.setAttribute("aria-pressed", String(viewMode === "live"));
+  for (const option of viewOptions) {
+    const active = option.dataset.viewMode === viewMode;
+    option.classList.toggle("is-active", active);
+    option.setAttribute("aria-pressed", String(active));
+  }
   persistStoredString(VIEW_MODE_STORAGE_KEY, viewMode);
+
+  if (!changed) return;
   detailContainer.scrollTop = 0;
+  viewModeAnimation?.cancel();
+  if (!panelRight.classList.contains("open") ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  viewModeAnimation = detailSections.animate?.(
+    [{ opacity: 0, transform: "translateY(5px)" }, { opacity: 1, transform: "translateY(0)" }],
+    { duration: 180, easing: "ease-out" }
+  );
 }
-developerViewBtn.addEventListener("click", () => applyViewMode("developer"));
-liveViewBtn.addEventListener("click", () => applyViewMode("live"));
+for (const option of viewOptions) {
+  option.addEventListener("click", () => applyViewMode(option.dataset.viewMode));
+}
 applyViewMode(viewMode);
 
 
@@ -369,6 +393,7 @@ function formatDate(ts) {
 /* ---------------- RENDER ---------------- */
 
 function render() {
+  previewResizeObserver.disconnect();
   const currentNote = findNoteById(currentNoteId);
   if (currentNoteId !== null && !currentNote) {
     setCurrentNoteId(null);
@@ -878,34 +903,35 @@ sec.addEventListener("dragover", (e) => {
   actions.appendChild(editTitleBtn);
 
   const deleteBtn = document.createElement("button");
+  deleteBtn.type = "button";
   deleteBtn.className = "btn btn-outline-danger btn-sm icon-btn section-delete-btn";
-deleteBtn.title = "Delete section";
-deleteBtn.setAttribute("aria-label", "Delete section");
-deleteBtn.innerHTML = `<i class="bi bi-trash"></i>`;
 
-deleteBtn.onclick = () => {
-  if (deleteBtn.dataset.confirm === "true") {
-    note.sections = note.sections.filter(s => s.id !== section.id);
-    save();
-    render();
-    return;
+  let confirmDelete = false;
+  function setDeleteConfirmation(confirming) {
+    confirmDelete = confirming;
+    const label = confirming ? "Confirm section deletion" : "Delete section";
+    deleteBtn.title = label;
+    deleteBtn.setAttribute("aria-label", label);
+    deleteBtn.innerHTML = confirming
+      ? '<i class="bi bi-check" aria-hidden="true"></i>'
+      : '<i class="bi bi-trash" aria-hidden="true"></i>';
+    deleteBtn.classList.toggle("btn-danger", confirming);
+    deleteBtn.classList.toggle("btn-outline-danger", !confirming);
   }
 
-  deleteBtn.dataset.confirm = "true";
-  deleteBtn.innerHTML = `<i class="bi bi-check"></i>`;
-  deleteBtn.classList.remove("btn-outline-danger");
-  deleteBtn.classList.add("btn-danger");
+  setDeleteConfirmation(false);
+  deleteBtn.onclick = () => {
+    if (confirmDelete) {
+      note.sections = note.sections.filter(s => s.id !== section.id);
+      save();
+      render();
+      return;
+    }
 
-  setTimeout(() => {
-    deleteBtn.dataset.confirm = "false";
-    deleteBtn.innerHTML = `<i class="bi bi-trash"></i>`;
-    deleteBtn.classList.remove("btn-danger");
-    deleteBtn.classList.add("btn-outline-danger");
-  }, 2000);
-};
-
-actions.appendChild(deleteBtn);
-
+    setDeleteConfirmation(true);
+    setTimeout(() => setDeleteConfirmation(false), 2000);
+  };
+  actions.appendChild(deleteBtn);
 
   const collapseBtn = document.createElement("button");
   collapseBtn.className = "btn btn-outline-light btn-sm icon-btn section-collapse-btn";
@@ -981,6 +1007,7 @@ actions.appendChild(deleteBtn);
   };
 
   content.addEventListener("click", enterEditMode);
+  content.addEventListener("scroll", () => updatePreviewFade(content));
 
   content.oninput = () => {
     section.content = content.innerText;
@@ -1057,7 +1084,10 @@ actions.appendChild(deleteBtn);
     editLink(oldText, href,
       () => section.content,
       (v) => { section.content = v; },
-      () => { content.innerHTML = renderMarkdown(section.content); }
+      () => {
+        content.innerHTML = renderMarkdown(section.content);
+        updatePreviewFade(content);
+      }
     );
   });
 
@@ -1066,10 +1096,12 @@ actions.appendChild(deleteBtn);
     section.content = content.innerText.replace(/[\n\r]+$/, "");
     flushContentSave();
     content.innerHTML = renderMarkdown(section.content);
+    updatePreviewFade(content);
   };
 
   sec.append(header, content);
   container.appendChild(sec);
+  previewResizeObserver.observe(content);
 }
 
 /* -------- BUTTONS -------- */
