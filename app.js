@@ -1119,11 +1119,19 @@ document.addEventListener("keydown", (event) => {
     menuToggle.focus();
   }
 });
-new ResizeObserver(() => {
+const handlePanelResize = () => {
   if (headerActions.classList.contains("menu-open") && getComputedStyle(menuToggle).display === "none") {
     setMenuOpen(false);
   }
-}).observe(panelLeft);
+};
+
+// ResizeObserver is unavailable in some older Android WebViews. Keep the
+// app functional there and use the window resize event as a fallback.
+if (typeof ResizeObserver === "function") {
+  new ResizeObserver(handlePanelResize).observe(panelLeft);
+} else {
+  window.addEventListener("resize", handlePanelResize);
+}
 
 function updateSortButton() {
   const config = {
