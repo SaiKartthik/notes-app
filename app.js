@@ -1648,46 +1648,46 @@ document.addEventListener("keydown", (e) => {
 });
 
 /* -------- DETAIL TITLE LINK TOOLTIP -------- */
-const detailTitleEl = document.getElementById("detailTitle");
+const detailHeadingElement = document.getElementById("detailTitle");
 
 editNoteTitleBtn.addEventListener("click", () => {
   const note = findNoteById(currentNoteId);
-  if (!note || detailTitleEl.isContentEditable) return;
+  if (!note || detailHeadingElement.isContentEditable) return;
   const originalTitle = note.title;
-  detailTitleEl.textContent = originalTitle;
-  detailTitleEl.contentEditable = "true";
-  detailTitleEl.focus();
+  detailHeadingElement.textContent = originalTitle;
+  detailHeadingElement.contentEditable = "true";
+  detailHeadingElement.focus();
   const range = document.createRange();
-  range.selectNodeContents(detailTitleEl);
+  range.selectNodeContents(detailHeadingElement);
   const selection = window.getSelection();
   selection.removeAllRanges();
   selection.addRange(range);
 
   const finish = (commit) => {
-    detailTitleEl.removeEventListener("keydown", onKeyDown);
-    detailTitleEl.removeEventListener("blur", onBlur);
-    detailTitleEl.contentEditable = "false";
-    const nextTitle = detailTitleEl.textContent.trim();
+    detailHeadingElement.removeEventListener("keydown", onKeyDown);
+    detailHeadingElement.removeEventListener("blur", onBlur);
+    detailHeadingElement.contentEditable = "false";
+    const nextTitle = detailHeadingElement.textContent.trim();
     note.title = commit && nextTitle ? nextTitle : originalTitle;
     if (commit && nextTitle && nextTitle !== originalTitle) save();
-    detailTitleEl.innerHTML = renderLinks(note.title);
+    detailHeadingElement.innerHTML = renderLinks(note.title);
   };
   const onKeyDown = (event) => {
-    if (event.key === "Enter") { event.preventDefault(); detailTitleEl.blur(); }
+    if (event.key === "Enter") { event.preventDefault(); detailHeadingElement.blur(); }
     else if (event.key === "Escape") { event.preventDefault(); finish(false); }
   };
   const onBlur = () => finish(true);
-  detailTitleEl.addEventListener("keydown", onKeyDown);
-  detailTitleEl.addEventListener("blur", onBlur);
+  detailHeadingElement.addEventListener("keydown", onKeyDown);
+  detailHeadingElement.addEventListener("blur", onBlur);
 });
 
-attachLinkTooltip(detailTitleEl, (oldText, href) => {
+attachLinkTooltip(detailHeadingElement, (oldText, href) => {
   const note = findNoteById(currentNoteId);
   if (!note) return;
   editLink(oldText, href,
     () => note.title,
     (v) => { note.title = v; },
-    () => { detailTitleEl.innerHTML = renderLinks(note.title); }
+    () => { detailHeadingElement.innerHTML = renderLinks(note.title); }
   );
 });
 

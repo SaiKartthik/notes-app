@@ -1,10 +1,10 @@
 const CACHE_PREFIX = "notes-app-";
-const CACHE_NAME = `${CACHE_PREFIX}v89`;
+const CACHE_NAME = `${CACHE_PREFIX}v90`;
 
 const FILES_TO_CACHE = [
   "./",
   "./index.html",
-  "./styles.css?v=88",
+  "./styles.css?v=89",
   "./app.js",
   "./js/data.js",
   "./js/formatting.js",
@@ -32,6 +32,8 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const requestUrl = new URL(event.request.url);
+  // Leave third-party requests to the browser; do not intercept failed beacons/CDN requests.
+  if (requestUrl.origin !== self.location.origin) return;
   const isAppShellRequest = requestUrl.origin === self.location.origin &&
     ["/", "/index.html", "/app.js", "/styles.css"].includes(requestUrl.pathname) ||
     requestUrl.pathname.startsWith("/js/");
