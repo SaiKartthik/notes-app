@@ -30,6 +30,11 @@ let container;
 const listContainer   = document.getElementById("notesListContainer");
 const detailContainer = document.getElementById("notesDetailContainer");
 const detailSections = document.getElementById("detailSections");
+const sectionPaneOverlay = document.getElementById("sectionPaneOverlay");
+const sectionPaneTitle = document.getElementById("sectionPaneTitle");
+const sectionPaneBody = document.getElementById("sectionPaneBody");
+const sectionPaneEdit = document.getElementById("sectionPaneEdit");
+const sectionPaneClose = document.getElementById("sectionPaneClose");
 const panelLeft       = document.getElementById("panelLeft");
 const panelRight      = document.getElementById("panelRight");
 const resizeHandle    = document.getElementById("resizeHandle");
@@ -54,10 +59,50 @@ const VIEW_MODE_STORAGE_KEY = "notes-view-mode";
 let viewMode = loadStoredString(VIEW_MODE_STORAGE_KEY) === "live" ? "live" : "developer";
 
 let viewModeAnimation;
+let openSectionPane = null;
+
+function showSectionPane(card, header, title, content, editContent) {
+  if (openSectionPane) return;
+  content.blur();
+  openSectionPane = { card, header, content, editContent, scrollTop: content.scrollTop };
+  sectionPaneTitle.textContent = title.textContent;
+  sectionPaneBody.appendChild(content);
+  sectionPaneOverlay.hidden = false;
+  for (const item of panelRight.children) {
+    if (item !== sectionPaneOverlay) item.inert = true;
+  }
+  content.scrollTop = 0;
+  sectionPaneClose.focus();
+}
+
+function closeSectionPane(restoreFocus = true) {
+  if (!openSectionPane) return;
+  const { card, header, content, scrollTop } = openSectionPane;
+  openSectionPane = null;
+  content.blur();
+  card.appendChild(content);
+  content.scrollTop = scrollTop;
+  sectionPaneOverlay.hidden = true;
+  for (const item of panelRight.children) item.inert = false;
+  if (restoreFocus) header.focus({ preventScroll: true });
+}
+
+sectionPaneClose.addEventListener("click", () => closeSectionPane());
+sectionPaneEdit.addEventListener("click", () => openSectionPane?.editContent());
+sectionPaneOverlay.addEventListener("click", (event) => {
+  if (event.target === sectionPaneOverlay) closeSectionPane();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && openSectionPane && !activeModal) {
+    event.preventDefault();
+    closeSectionPane();
+  }
+});
 
 function applyViewMode(mode) {
   const nextMode = mode === "live" ? "live" : "developer";
   const changed = nextMode !== viewMode;
+  if (changed) closeSectionPane(false);
   viewMode = nextMode;
   panelRight.classList.toggle("live-mode", viewMode === "live");
   for (const option of viewOptions) {
@@ -393,6 +438,7 @@ function formatDate(ts) {
 /* ---------------- RENDER ---------------- */
 
 function render() {
+  closeSectionPane(false);
   previewResizeObserver.disconnect();
   const currentNote = findNoteById(currentNoteId);
   if (currentNoteId !== null && !currentNote) {
@@ -784,7 +830,13 @@ sec.dataset.sectionId = section.id;
   });
 
   header.addEventListener("keydown", (e) => {
-    if (e.target !== header || !e.altKey) return;
+    if (e.target !== header) return;
+    if (e.key === "Enter" && viewMode === "live") {
+      e.preventDefault();
+      showSectionPane(sec, header, title, content, enterEditMode);
+      return;
+    }
+    if (!e.altKey) return;
     if (e.key === "ArrowUp" || e.key === "ArrowDown") {
       e.preventDefault();
       moveSectionWithKeyboard(note, section, e.key === "ArrowUp" ? -1 : 1);
@@ -873,7 +925,7 @@ sec.addEventListener("dragover", (e) => {
     title.addEventListener(eventName, () => { header.draggable = titleInput.hidden; });
   }
   title.addEventListener("click", (event) => {
-    if (!event.target.closest("a[href]") && window.getSelection()?.isCollapsed) {
+    if (viewMode !== "live" && !event.target.closest("a[href]") && window.getSelection()?.isCollapsed) {
       editSectionTitle();
     }
   });
@@ -961,7 +1013,6 @@ sec.addEventListener("dragover", (e) => {
   content.className = "note-content";
   content.contentEditable = false;
   content.style.display = section.collapsed ? "none" : "block";
-  content.style.cursor = "text";
   content.innerHTML = renderMarkdown(section.content);
 
   const editorHistory = [];
@@ -992,7 +1043,7 @@ sec.addEventListener("dragover", (e) => {
     if (content.contentEditable === "true") return;
     if (e && e.target.closest("a[href]")) return;
     const selection = window.getSelection();
-    if (selection && !selection.isCollapsed &&
+    if (e && selection && !selection.isCollapsed &&
         content.contains(selection.anchorNode) && content.contains(selection.focusNode)) return;
     const scrollTop = detailContainer.scrollTop;
     section.content = normalizeAdjacentLinkLines(section.content);
@@ -1000,13 +1051,21 @@ sec.addEventListener("dragover", (e) => {
     resetEditorHistory(section.content);
     content.contentEditable = true;
     content.focus({ preventScroll: true });
-    const range = document.caretRangeFromPoint?.(e?.clientX, e?.clientY);
+    const range = e && document.caretRangeFromPoint?.(e.clientX, e.clientY);
     if (range) { const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range); }
     detailContainer.scrollTop = scrollTop;
     requestAnimationFrame(() => { detailContainer.scrollTop = scrollTop; });
   };
 
-  content.addEventListener("click", enterEditMode);
+  content.addEventListener("click", (event) => {
+    if (viewMode !== "live" || openSectionPane?.content === content) enterEditMode(event);
+  });
+  sec.addEventListener("dblclick", (event) => {
+    if (viewMode !== "live" || event.target.closest("button, input, a[href]")) return;
+    event.preventDefault();
+    window.getSelection()?.removeAllRanges();
+    showSectionPane(sec, header, title, content, enterEditMode);
+  });
   content.addEventListener("scroll", () => updatePreviewFade(content));
 
   content.oninput = () => {
