@@ -28,7 +28,12 @@
   --text:             #e8e8e8;
   --text-secondary:   #ccc;
   --text-muted:       #666;
-  --text-placeholder: #555;
+  --text-placeholder: #a2a3ad;
+  --focus-ring:       #a8caff;
+  --action-bg:       #a8caff;
+  --action-text:     #0e2038;
+  --action-hover:    #c4dbff;
+  --delete-color:    #ff8996;
   --input-border:     #333;
   --input-focus:      #555;
   --accent:           #6ea8fe;
@@ -49,7 +54,12 @@ body.light-theme {
   --text:             #1a1a20;
   --text-secondary:   #555;
   --text-muted:       #888;
-  --text-placeholder: #aaa;
+  --text-placeholder: #626473;
+  --focus-ring:       #1452a8;
+  --action-bg:       #1a54a6;
+  --action-text:     #fff;
+  --action-hover:    #124483;
+  --delete-color:    #ae283a;
   --input-border:     #ddd;
   --input-focus:      #aaa;
   --accent:           #1a73e8;
@@ -108,7 +118,7 @@ button:focus-visible,
 input:focus-visible,
 a:focus-visible,
 [tabindex]:focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -307,12 +317,6 @@ a:focus-visible,
   word-break: break-word;
   overflow-wrap: break-word;
   min-width: 0;
-}
-
-.section-drag-handle {
-  border-bottom: 2px solid #3a3a3a;
-  padding-bottom: 10px;
-  margin-bottom: 2px;
 }
 
 .section-heading {
@@ -898,10 +902,6 @@ body.light-theme .btn-light {
   flex-basis: 5rem;
 }
 
-.panel-right:not(.live-mode) .note-actions {
-  margin-inline-start: auto;
-}
-
 .view-switch{display:inline-flex;align-items:center;gap:3px;padding:3px;border:1px solid var(--border);border-radius:999px;background:var(--bg-card);flex-shrink:0}
 .view-option{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:30px;padding:0 8px;border:0;border-radius:999px;background:transparent;color:var(--text-secondary);font:inherit;font-size:.76rem;cursor:pointer}
 .view-option.is-active{background:var(--bg-active);color:var(--text);box-shadow:0 1px 4px #0001}
@@ -936,6 +936,26 @@ body.light-theme .btn-light {
   display: none;
 }
 
+.section-empty-state {
+  width: min(100%, 30rem);
+  margin: clamp(1rem, 6vh, 3rem) auto 0;
+  padding: var(--space-5);
+  border: var(--border-width) solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--bg-card);
+  text-align: center;
+}
+
+.section-empty-state h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-md);
+}
+
+.section-empty-state p {
+  margin: 0 0 var(--space-4);
+  color: var(--text-secondary);
+}
+
 /* Live mode lays out the same section cards in a responsive grid. */
 .panel-right.live-mode .panel-content {
   background: var(--bg);
@@ -949,45 +969,126 @@ body.light-theme .btn-light {
   min-width: 0;
 }
 
-.panel-right.live-mode .detail-sections > .note {
+.detail-sections > .note {
   display: flex;
-  cursor: zoom-in;
   flex-direction: column;
-  height: 11rem;
   min-width: 0;
-  margin: 0;
   padding: var(--space-3);
   border: var(--border-width) solid var(--border);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--bg-card) 45%, var(--bg-code));
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--bg-card) 70%, var(--bg-code));
   box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.detail-sections > .note:is(:hover, :focus-within) {
+  border-color: color-mix(in srgb, var(--border) 72%, var(--text-secondary));
+  box-shadow: 0 3px 12px rgb(0 0 0 / 12%);
+}
+
+.panel-right.live-mode .detail-sections > .note {
+  height: 11rem;
+  margin: 0;
+  cursor: zoom-in;
+}
+
+.panel-right:not(.live-mode) .detail-sections > .note:has(.section-collapse-btn[aria-expanded="true"]) {
+  min-height: 11rem;
+}
+
+.detail-sections .section-heading .check-btn {
+  font-size: 1.05rem;
+}
+
+.detail-sections .section-heading .note-title {
+  font-weight: 650;
 }
 
 .panel-right.live-mode .section-heading .note-title {
   cursor: zoom-in !important;
   overflow: hidden;
-  font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.detail-sections .note-content {
+  flex: 1;
+  margin: var(--space-2) 0 0;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+
 .panel-right.live-mode .detail-sections .note-content {
-  cursor: zoom-in;
   /* The Developer collapse state does not hide Live previews. */
   display: block !important;
-  margin: var(--space-1) 0 0;
-  flex: 1;
   min-height: 0;
   overflow: auto;
-  overflow-wrap: anywhere;
-  font-size: var(--font-size-xs);
+  font-size: 0.8125rem;
+  cursor: zoom-in;
+}
+
+.detail-sections :is(.note-actions .icon-btn, .section-open-btn) {
+  flex: 0 0 var(--compact-control-size);
+  width: var(--compact-control-size);
+  height: var(--compact-control-size);
+  min-width: var(--compact-control-size);
+  min-height: var(--compact-control-size);
+  padding: 0;
+}
+
+.detail-sections :is(.note-actions, .section-open-btn) .bi {
+  display: grid;
+  place-items: center;
+  width: 1em;
+  height: 1em;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+.detail-sections :is(.note-actions, .section-open-btn) .bi::before {
+  vertical-align: 0;
+}
+
+.detail-sections .section-open-btn {
+  margin-inline-start: auto;
+  border-color: transparent;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text-secondary);
+}
+
+.detail-sections .section-open-btn:is(:hover, :focus-visible) {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.panel-right.live-mode .detail-sections .note-content:empty::before {
+  content: "No text yet";
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .panel-right.live-mode .detail-sections > .note:not(:hover):not(:focus-within) .note-actions {
+    inline-size: 0;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+@media (any-pointer: coarse) {
+  .panel-right.live-mode .detail-sections > .note:not(:hover):not(:focus-within) .note-actions {
+    inline-size: auto;
+    overflow: visible;
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 .panel-right.live-mode .detail-sections .note-content.has-more-text:not([contenteditable="true"]) {
   mask-image: linear-gradient(to bottom, black calc(100% - 1rem), transparent);
 }
 
-.panel-right.live-mode .section-drag-handle {
+.detail-sections .section-drag-handle {
   justify-content: flex-start !important;
   flex-shrink: 0;
   min-width: 0;
@@ -1004,15 +1105,15 @@ body.light-theme .btn-light {
 .panel-right.live-mode .section-title-edit {
   border-color: transparent;
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--text);
 }
 
-.panel-right.live-mode .section-title-edit .bi,
-.panel-right.live-mode .section-delete-btn .bi {
-  font-size: 0.625rem;
+.section-delete-btn.btn-outline-danger {
+  --bs-btn-color: var(--delete-color);
+  --bs-btn-border-color: var(--delete-color);
 }
 
-.panel-right.live-mode .section-delete-btn.btn-outline-danger {
+.panel-right.live-mode .section-delete-btn.btn-outline-danger:not(:hover) {
   border-color: transparent;
 }
 
@@ -1058,6 +1159,7 @@ body.light-theme .btn-light {
 
 .section-pane-header {
   display: flex;
+  flex-wrap: wrap;
   flex-shrink: 0;
   align-items: center;
   gap: var(--space-2);
@@ -1066,13 +1168,20 @@ body.light-theme .btn-light {
 }
 
 .section-pane-header h2 {
-  flex: 1;
+  flex: 1 1 8rem;
   min-width: 0;
   margin: 0;
   overflow: hidden;
   font-size: var(--font-size-md);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.section-pane-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-inline-start: auto;
 }
 
 .section-pane-body {
@@ -1090,4 +1199,45 @@ body.light-theme .btn-light {
   padding: var(--space-4);
   overflow: auto;
   overflow-wrap: anywhere;
+}
+
+
+.primary-action {
+  gap: var(--space-1);
+  border-color: var(--action-bg);
+  background: var(--action-bg);
+  color: var(--action-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.primary-action:hover,
+.primary-action:active {
+  border-color: var(--action-hover);
+  background: var(--action-hover);
+  color: var(--action-text);
+}
+
+.section-undo-bar:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--border-width) solid var(--border);
+  background: var(--bg-active);
+}
+
+.section-undo-bar > span {
+  margin-inline-end: auto;
+}
+
+#panelRight :is(button, input, a, [tabindex]):focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.detail-sections > .note:has(> .note-content:focus-visible),
+.section-pane:has(.note-content:focus-visible) {
+  border-color: color-mix(in srgb, var(--border) 55%, var(--text-secondary));
 }

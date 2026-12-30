@@ -34,7 +34,11 @@ const sectionPaneOverlay = document.getElementById("sectionPaneOverlay");
 const sectionPaneTitle = document.getElementById("sectionPaneTitle");
 const sectionPaneBody = document.getElementById("sectionPaneBody");
 const sectionPaneEdit = document.getElementById("sectionPaneEdit");
+const sectionPaneCopy = document.getElementById("sectionPaneCopy");
 const sectionPaneClose = document.getElementById("sectionPaneClose");
+const sectionUndoBar = document.getElementById("sectionUndoBar");
+const sectionUndo = document.getElementById("sectionUndo");
+const sectionUndoDismiss = document.getElementById("sectionUndoDismiss");
 const panelLeft       = document.getElementById("panelLeft");
 const panelRight      = document.getElementById("panelRight");
 const resizeHandle    = document.getElementById("resizeHandle");
@@ -60,12 +64,35 @@ let viewMode = loadStoredString(VIEW_MODE_STORAGE_KEY) === "live" ? "live" : "de
 
 let viewModeAnimation;
 let openSectionPane = null;
+let deletedSection = null;
 
-function showSectionPane(card, header, title, content, editContent) {
+function updateSectionUndo() {
+  sectionUndoBar.hidden = !deletedSection;
+}
+
+sectionUndo.addEventListener("click", () => {
+  if (!deletedSection) return;
+  const { note, section, index } = deletedSection;
+  note.sections.splice(index, 0, section);
+  deletedSection = null;
+  save();
+  render();
+  announce("Section restored.");
+  focusByDataAttribute(".section-drag-handle", "sectionId", section.id);
+});
+
+sectionUndoDismiss.addEventListener("click", () => {
+  deletedSection = null;
+  updateSectionUndo();
+  document.getElementById("addSectionBtn").focus();
+});
+
+function showSectionPane(card, returnFocus, title, content, editContent) {
   if (openSectionPane) return;
   content.blur();
-  openSectionPane = { card, header, content, editContent, scrollTop: content.scrollTop };
+  openSectionPane = { card, returnFocus, content, editContent, scrollTop: content.scrollTop };
   sectionPaneTitle.textContent = title.textContent;
+  sectionPaneCopy.textContent = "Copy text";
   sectionPaneBody.appendChild(content);
   sectionPaneOverlay.hidden = false;
   for (const item of panelRight.children) {
@@ -77,18 +104,51 @@ function showSectionPane(card, header, title, content, editContent) {
 
 function closeSectionPane(restoreFocus = true) {
   if (!openSectionPane) return;
-  const { card, header, content, scrollTop } = openSectionPane;
+  const { card, returnFocus, content, scrollTop } = openSectionPane;
   openSectionPane = null;
   content.blur();
   card.appendChild(content);
   content.scrollTop = scrollTop;
   sectionPaneOverlay.hidden = true;
   for (const item of panelRight.children) item.inert = false;
-  if (restoreFocus) header.focus({ preventScroll: true });
+  if (restoreFocus) returnFocus.focus({ preventScroll: true });
 }
 
 sectionPaneClose.addEventListener("click", () => closeSectionPane());
 sectionPaneEdit.addEventListener("click", () => openSectionPane?.editContent());
+sectionPaneCopy.addEventListener("click", async () => {
+  const pane = openSectionPane;
+  if (!pane) return;
+  const text = pane.content.innerText;
+  if (!text.trim()) {
+    announce("There is no section text to copy.");
+    return;
+  }
+
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    if (openSectionPane !== pane) return;
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(pane.content);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    try {
+      if (!document.execCommand("copy")) throw new Error("Copy unavailable");
+      selection.removeAllRanges();
+    } catch {
+      sectionPaneCopy.textContent = "Text selected";
+      announce("Section text selected. Use your device's Copy command.");
+      return;
+    }
+  }
+
+  if (openSectionPane === pane) {
+    sectionPaneCopy.textContent = "Copied";
+    announce("Section text copied.");
+  }
+});
 sectionPaneOverlay.addEventListener("click", (event) => {
   if (event.target === sectionPaneOverlay) closeSectionPane();
 });
@@ -441,6 +501,8 @@ function render() {
   closeSectionPane(false);
   previewResizeObserver.disconnect();
   const currentNote = findNoteById(currentNoteId);
+  if (deletedSection?.note !== currentNote) deletedSection = null;
+  updateSectionUndo();
   if (currentNoteId !== null && !currentNote) {
     setCurrentNoteId(null);
   }
@@ -767,12 +829,15 @@ function renderNoteView(noteId) {
 
   if (note.sections.length === 0) {
     const empty = document.createElement("div");
-    empty.className = "text-center mt-5";
-    empty.style.color = "#aaa";
+    empty.className = "section-empty-state";
     empty.innerHTML = `
-      <div style="font-size:1.2rem">📄 No sections yet</div>
-      <div class="small mt-1">Click + to add your first section</div>
+      <h2>No sections yet</h2>
+      <p>Add a section to start writing in this note.</p>
+      <button class="btn btn-sm primary-action first-section-action" type="button">
+        <i class="bi bi-plus-lg" aria-hidden="true"></i> Add first section
+      </button>
     `;
+    empty.querySelector(".first-section-action").addEventListener("click", addSectionToCurrentNote);
     container.appendChild(empty);
     setToggleAllVisibility(true, true);
     return;
@@ -817,7 +882,7 @@ sec.dataset.sectionId = section.id;
   header.tabIndex = 0;
   header.dataset.sectionId = section.id;
   header.setAttribute("aria-label", `${section.title || "Untitled Section"}. Press Alt and Up or Down Arrow to reorder.`);
-  header.setAttribute("aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown");
+  header.setAttribute("aria-keyshortcuts", "Enter Alt+ArrowUp Alt+ArrowDown");
   header.style.cursor = "grab";
   header.addEventListener("dragstart", () => {
     sec.classList.add("opacity-50");
@@ -831,7 +896,7 @@ sec.dataset.sectionId = section.id;
 
   header.addEventListener("keydown", (e) => {
     if (e.target !== header) return;
-    if (e.key === "Enter" && viewMode === "live") {
+    if (e.key === "Enter") {
       e.preventDefault();
       showSectionPane(sec, header, title, content, enterEditMode);
       return;
@@ -874,10 +939,18 @@ sec.addEventListener("dragover", (e) => {
 
   const title = document.createElement("div");
   title.className = "note-title";
+  const openBtn = document.createElement("button");
+  openBtn.type = "button";
+  openBtn.className = "btn btn-sm icon-btn section-open-btn";
+  openBtn.title = "Open section";
+  openBtn.innerHTML = '<i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>';
+  openBtn.addEventListener("click", () => showSectionPane(sec, openBtn, title, content, enterEditMode));
+
   function updateSectionTitle() {
     const label = section.title || "Untitled Section";
     title.innerHTML = renderLinks(label);
-    header.setAttribute("aria-label", `${label}. Press Alt and Up or Down Arrow to reorder.`);
+    openBtn.setAttribute("aria-label", `Open section: ${title.textContent}`);
+    header.setAttribute("aria-label", `${label}. Press Enter to open or Alt and Up or Down Arrow to reorder.`);
   }
 
   updateSectionTitle();
@@ -974,21 +1047,25 @@ sec.addEventListener("dragover", (e) => {
   setDeleteConfirmation(false);
   deleteBtn.onclick = () => {
     if (confirmDelete) {
-      note.sections = note.sections.filter(s => s.id !== section.id);
+      const index = note.sections.indexOf(section);
+      if (index < 0) return;
+      deletedSection = { note, section, index };
+      note.sections.splice(index, 1);
       save();
       render();
+      announce("Section deleted. Undo is available.");
+      sectionUndo.focus();
       return;
     }
 
     setDeleteConfirmation(true);
     setTimeout(() => setDeleteConfirmation(false), 2000);
   };
-  actions.appendChild(deleteBtn);
-
   const collapseBtn = document.createElement("button");
   collapseBtn.className = "btn btn-outline-light btn-sm icon-btn section-collapse-btn";
   collapseBtn.title = section.collapsed ? "Expand" : "Collapse";
   collapseBtn.setAttribute("aria-label", section.collapsed ? "Expand section" : "Collapse section");
+  collapseBtn.setAttribute("aria-expanded", String(!section.collapsed));
 
   const icon = document.createElement("i");
   icon.className = section.collapsed ? "bi bi-chevron-down" : "bi bi-chevron-up";
@@ -1000,14 +1077,15 @@ sec.addEventListener("dragover", (e) => {
     icon.className = section.collapsed ? "bi bi-chevron-down" : "bi bi-chevron-up";
     collapseBtn.title = section.collapsed ? "Expand" : "Collapse";
     collapseBtn.setAttribute("aria-label", section.collapsed ? "Expand section" : "Collapse section");
+    collapseBtn.setAttribute("aria-expanded", String(!section.collapsed));
     save();
   };
 
-  actions.appendChild(collapseBtn);
+  actions.append(collapseBtn, deleteBtn);
   const headerLeft = document.createElement("div");
   headerLeft.className = "section-heading d-flex align-items-center gap-2";
   headerLeft.append(sectionCheckBtn, title, titleInput);
-  header.append(headerLeft, actions);
+  header.append(headerLeft, actions, openBtn);
 
   const content = document.createElement("div");
   content.className = "note-content";
@@ -1060,10 +1138,11 @@ sec.addEventListener("dragover", (e) => {
   content.addEventListener("click", (event) => {
     if (viewMode !== "live" || openSectionPane?.content === content) enterEditMode(event);
   });
-  sec.addEventListener("dblclick", (event) => {
-    if (viewMode !== "live" || event.target.closest("button, input, a[href]")) return;
-    event.preventDefault();
-    window.getSelection()?.removeAllRanges();
+  sec.addEventListener("click", (event) => {
+    if (viewMode !== "live" || event.defaultPrevented ||
+        event.target.closest("button, input, a[href], [contenteditable='true']")) return;
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed && selection.containsNode(sec, true)) return;
     showSectionPane(sec, header, title, content, enterEditMode);
   });
   content.addEventListener("scroll", () => updatePreviewFade(content));
@@ -1217,6 +1296,16 @@ function updateSortButton() {
   sortBtn.setAttribute("aria-label", `Sort notes: ${config.label}. Click to change.`);
 }
 
+function resetSearch() {
+  clearTimeout(searchCloseTimer);
+  searchBtn.setAttribute("aria-expanded", "false");
+  searchBar.classList.remove("is-open", "is-closing");
+  searchBar.setAttribute("aria-hidden", "true");
+  searchNotes.disabled = true;
+  noteSearchQuery = "";
+  searchNotes.value = "";
+}
+
 function setSearchOpen(open) {
   searchBtn.setAttribute("aria-expanded", String(open));
   if (open) {
@@ -1232,11 +1321,7 @@ function setSearchOpen(open) {
     clearTimeout(searchCloseTimer);
     searchCloseTimer = setTimeout(() => {
       if (searchBar.classList.contains("is-open")) return;
-      searchBar.classList.remove("is-closing");
-      searchBar.setAttribute("aria-hidden", "true");
-      searchNotes.disabled = true;
-      noteSearchQuery = "";
-      searchNotes.value = "";
+      resetSearch();
       render();
     }, 180);
   }
@@ -1288,12 +1373,15 @@ function createNoteFromInput() {
   notes.unshift(newNote);
   save();
   addNoteInput.value = "";
+  resetSearch();
+  setCurrentNoteId(newNote.id);
   render();
-  addNoteInput.focus();
+  detailContainer.scrollTop = 0;
+  detailSections.querySelector(".first-section-action")?.focus({ preventScroll: true });
 }
 
 addNoteInput.addEventListener("keydown", (e) => {
-  if (e.key !== "Enter") return;
+  if (e.key !== "Enter" || e.isComposing) return;
   e.preventDefault();
   createNoteFromInput();
 });
@@ -1316,7 +1404,7 @@ window.addEventListener("popstate", () => {
   }
 });
 
-document.getElementById("addSectionBtn").onclick = () => {
+function addSectionToCurrentNote() {
   const note = findNoteById(currentNoteId);
   if (!note) return;
 
@@ -1339,7 +1427,9 @@ document.getElementById("addSectionBtn").onclick = () => {
     if (!sectionEl) return;
     sectionEl.querySelector(".section-title-edit")?.click();
   });
-};
+}
+
+document.getElementById("addSectionBtn").onclick = addSectionToCurrentNote;
 
 document.getElementById("importBtn").onclick = () => {
   document.getElementById("importNotes").click();
@@ -1415,6 +1505,7 @@ document.getElementById("toggleAll").onclick = () => {
     if (icon) icon.className = shouldCollapse ? "bi bi-chevron-down" : "bi bi-chevron-up";
     button.title = shouldCollapse ? "Expand" : "Collapse";
     button.setAttribute("aria-label", shouldCollapse ? "Expand section" : "Collapse section");
+    button.setAttribute("aria-expanded", String(!shouldCollapse));
   });
 };
 

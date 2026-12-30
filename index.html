@@ -24,7 +24,7 @@
     href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css"
   />
 
-  <link rel="stylesheet" href="styles.css?v=110" />
+  <link rel="stylesheet" href="styles.css?v=116" />
 </head>
 
 <body>
@@ -99,8 +99,8 @@
           <i id="toggleAllIcon" class="bi bi-arrows-collapse"></i>
           <span id="toggleAllText" class="d-none d-sm-inline ms-1">Collapse</span>
         </button>
-        <button id="addSectionBtn" class="btn btn-outline-light btn-sm icon-btn" aria-label="Add section" title="Add section">
-          <span class="add-button-label">Add</span>
+        <button id="addSectionBtn" class="btn btn-sm primary-action" type="button">
+          <i class="bi bi-plus-lg" aria-hidden="true"></i> Add section
         </button>
       </div>
     </div>
@@ -110,6 +110,11 @@
         <button class="view-option" data-view-mode="live" type="button" aria-pressed="false"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>Live</button>
       </div>
     </div>
+    <div id="sectionUndoBar" class="section-undo-bar" hidden>
+      <span>Section deleted</span>
+      <button id="sectionUndo" class="btn btn-outline-light btn-sm" type="button">Undo</button>
+      <button id="sectionUndoDismiss" class="btn btn-outline-light btn-sm icon-btn" type="button" aria-label="Dismiss Undo" title="Dismiss Undo"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    </div>
     <div id="notesDetailContainer" class="panel-content">
       <div id="detailSections" class="detail-sections"></div>
     </div>
@@ -117,10 +122,11 @@
       <section class="section-pane" role="dialog" aria-labelledby="sectionPaneTitle">
         <div class="section-pane-header">
           <h2 id="sectionPaneTitle"></h2>
-          <button id="sectionPaneEdit" class="btn btn-outline-light btn-sm" type="button">Edit</button>
-          <button id="sectionPaneClose" class="btn btn-outline-light btn-sm icon-btn" type="button" aria-label="Close section" title="Close section">
-            <i class="bi bi-x-lg" aria-hidden="true"></i>
-          </button>
+          <div class="section-pane-actions">
+            <button id="sectionPaneEdit" class="btn btn-outline-light btn-sm" type="button">Edit</button>
+            <button id="sectionPaneCopy" class="btn btn-outline-light btn-sm" type="button">Copy text</button>
+            <button id="sectionPaneClose" class="btn btn-sm primary-action" type="button">Done</button>
+          </div>
         </div>
         <div id="sectionPaneBody" class="section-pane-body"></div>
       </section>
@@ -154,9 +160,9 @@
 
       <div style="color:var(--text); font-weight:600; margin-bottom:4px;">📄 Note Detail (right panel)</div>
       <table style="width:100%; border-collapse:collapse; margin-bottom:12px;">
-        <tr><td style="padding:2px 8px 2px 0; color:var(--accent); white-space:nowrap;">Click content</td><td>Edit section content</td></tr>
+        <tr><td style="padding:2px 8px 2px 0; color:var(--accent); white-space:nowrap;">Click content in Dev</td><td>Edit section content</td></tr>
         <tr><td style="padding:2px 8px 2px 0; color:var(--accent); white-space:nowrap;">Pencil or click title in Dev</td><td>Rename section</td></tr>
-        <tr><td style="padding:2px 8px 2px 0; color:var(--accent); white-space:nowrap;">Double-click Live tile</td><td>Open section in a floating pane</td></tr>
+        <tr><td style="padding:2px 8px 2px 0; color:var(--accent); white-space:nowrap;">Click a Live tile</td><td>Open section in a floating pane</td></tr>
         <tr><td style="padding:2px 8px 2px 0; color:var(--accent); white-space:nowrap;">Drag section</td><td>Reorder sections</td></tr>
         <tr><td style="padding:2px 8px 2px 0; color:var(--accent); white-space:nowrap;">Alt + ↑ / ↓</td><td>Move the focused section header</td></tr>
         <tr><td style="padding:2px 8px 2px 0; color:var(--accent); white-space:nowrap;">∧ / ∨ button</td><td>Collapse / expand section</td></tr>
@@ -237,7 +243,7 @@
   </div>
 </div>
 
-<script type="module" src="app.js?v=110"></script>
+<script type="module" src="app.js?v=115"></script>
 <script>
   let newWorker;
 
