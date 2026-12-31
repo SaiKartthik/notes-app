@@ -1318,6 +1318,7 @@ const helpBtn = document.getElementById("helpBtn");
 
 function setMenuOpen(open) {
   headerActions.classList.toggle("menu-open", open);
+  headerActions.inert = !open;
   menuToggle.setAttribute("aria-expanded", String(open));
   const label = open ? "Close settings" : "Open settings";
   menuToggle.setAttribute("aria-label", label);
@@ -1337,8 +1338,19 @@ document.addEventListener("keydown", (event) => {
 });
 const handlePanelResize = () => {
   const width = panelLeft.clientWidth;
-  const searchInMenu = width < 280;
-  const sortInMenu = width < 360;
+  const headerStyle = getComputedStyle(listHeader);
+  const gap = parseFloat(headerStyle.columnGap);
+  const actionGap = parseFloat(getComputedStyle(quickActions).columnGap);
+  const titleEdge = listTitle.getBoundingClientRect().right;
+  const switchWidth = listViewSwitch.getBoundingClientRect().width;
+  const actionWidth = menuToggle.getBoundingClientRect().width;
+  const rightEdge = listHeader.getBoundingClientRect().right - parseFloat(headerStyle.paddingRight);
+  const availableForActions = rightEdge - titleEdge - switchWidth - 2 * gap;
+
+  // Reserve space for the pill before deciding which actions can stay outside Settings.
+  const searchInMenu = width < 280 || availableForActions < 2 * actionWidth + actionGap;
+  const sortInMenu = searchInMenu || width < 360 ||
+    availableForActions < 3 * actionWidth + 2 * actionGap;
 
   if (searchInMenu !== headerActions.contains(searchBtn)) {
     if (searchBar.classList.contains("is-open")) {
@@ -1356,13 +1368,20 @@ const handlePanelResize = () => {
     target.insertBefore(sortBtn, sortInMenu ? helpBtn : menuToggle);
   }
 
-  const gap = parseFloat(getComputedStyle(listHeader).columnGap);
-  const titleEdge = listTitle.getBoundingClientRect().right;
-  const switchWidth = listViewSwitch.getBoundingClientRect().width;
   const fitsSwitch = () => switchWidth <= quickActions.getBoundingClientRect().left - titleEdge - 2 * gap;
   quickActions.classList.remove("sort-compact");
   if (!sortInMenu && !fitsSwitch()) quickActions.classList.add("sort-compact");
-  listHeader.classList.toggle("view-switch-wrapped", !fitsSwitch());
+
+  const switchInMenu = !fitsSwitch();
+  if (switchInMenu !== headerActions.contains(listViewSwitch)) {
+    const focusedOption = listViewSwitch.contains(document.activeElement) ? document.activeElement : null;
+    if (switchInMenu) headerActions.prepend(listViewSwitch);
+    else listTitle.parentElement.append(listViewSwitch);
+    if (focusedOption) {
+      const focusTarget = listViewSwitch.closest("[inert]") ? menuToggle : focusedOption;
+      focusTarget.focus({ preventScroll: true });
+    }
+  }
 };
 
 // ResizeObserver is unavailable in some older Android WebViews. Keep the

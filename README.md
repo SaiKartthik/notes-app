@@ -13,6 +13,7 @@ TODO:
 - Use smaller action icons while keeping the controls easy to tap.
 - Keep note titles readable on narrow panes by moving card actions below the title.
 - Start the desktop note list at a steady 400 px when a note is open and remember manual divider adjustments.
+- Keep the Notes header on one row by moving Sort, Search, and the Dev/Live switch into Settings as space runs out.
 
 {v1.6}
 - Add a saved Blur setting for light and dark themes. Turn it off to keep translucent surfaces without blur.
