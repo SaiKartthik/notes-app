@@ -764,7 +764,7 @@ function renderRoot() {
     deleteBtn.className = "btn btn-outline-danger btn-sm icon-btn";
     deleteBtn.title = "Delete note";
     deleteBtn.setAttribute("aria-label", "Delete note");
-    deleteBtn.innerHTML = `<i class="bi bi-trash"></i>`;
+    deleteBtn.innerHTML = `<i class="bi bi-trash3" aria-hidden="true"></i>`;
 
     deleteBtn.onclick = (e) => {
       e.stopPropagation();
@@ -775,12 +775,12 @@ function renderRoot() {
         return;
       }
       deleteBtn.dataset.confirm = "true";
-      deleteBtn.innerHTML = `<i class="bi bi-check"></i>`;
+      deleteBtn.innerHTML = `<i class="bi bi-check2" aria-hidden="true"></i>`;
       deleteBtn.classList.remove("btn-outline-danger");
       deleteBtn.classList.add("btn-danger");
       setTimeout(() => {
         deleteBtn.dataset.confirm = "false";
-        deleteBtn.innerHTML = `<i class="bi bi-trash"></i>`;
+        deleteBtn.innerHTML = `<i class="bi bi-trash3" aria-hidden="true"></i>`;
         deleteBtn.classList.remove("btn-danger");
         deleteBtn.classList.add("btn-outline-danger");
       }, 2000);
@@ -968,7 +968,7 @@ sec.addEventListener("dragover", (e) => {
   editTitleBtn.className = "btn btn-outline-light btn-sm icon-btn section-title-edit";
   editTitleBtn.title = "Rename section";
   editTitleBtn.setAttribute("aria-label", "Rename section");
-  editTitleBtn.innerHTML = '<i class="bi bi-pencil" aria-hidden="true"></i>';
+  editTitleBtn.innerHTML = '<i class="bi bi-pencil-square" aria-hidden="true"></i>';
 
   function editSectionTitle() {
     if (!titleInput.hidden) return;
@@ -1038,8 +1038,8 @@ sec.addEventListener("dragover", (e) => {
     deleteBtn.title = label;
     deleteBtn.setAttribute("aria-label", label);
     deleteBtn.innerHTML = confirming
-      ? '<i class="bi bi-check" aria-hidden="true"></i>'
-      : '<i class="bi bi-trash" aria-hidden="true"></i>';
+      ? '<i class="bi bi-check2" aria-hidden="true"></i>'
+      : '<i class="bi bi-trash3" aria-hidden="true"></i>';
     deleteBtn.classList.toggle("btn-danger", confirming);
     deleteBtn.classList.toggle("btn-outline-danger", !confirming);
   }
@@ -1251,13 +1251,18 @@ const sortIcon = document.getElementById("sortIcon");
 const sortText = document.getElementById("sortText");
 const menuToggle = document.getElementById("menuToggle");
 const headerActions = document.getElementById("headerActions");
+const quickActions = document.getElementById("quickActions");
+const listHeader = quickActions.parentElement;
+const listTitle = listHeader.querySelector(".app-title");
+const listViewSwitch = listHeader.querySelector(".view-switch");
+const helpBtn = document.getElementById("helpBtn");
 let searchCloseTimer = null;
 
 function setMenuOpen(open) {
   headerActions.classList.toggle("menu-open", open);
   menuToggle.setAttribute("aria-expanded", String(open));
-  menuToggle.setAttribute("aria-label", open ? "Close options" : "Open options");
-  if (!open && searchBar.classList.contains("is-open")) setSearchOpen(false);
+  menuToggle.setAttribute("aria-label", open ? "Close settings" : "Open settings");
+  if (!open && headerActions.contains(searchBar) && searchBar.classList.contains("is-open")) setSearchOpen(false);
 }
 
 menuToggle.addEventListener("click", () => setMenuOpen(!headerActions.classList.contains("menu-open")));
@@ -1271,29 +1276,56 @@ document.addEventListener("keydown", (event) => {
   }
 });
 const handlePanelResize = () => {
-  if (headerActions.classList.contains("menu-open") && getComputedStyle(menuToggle).display === "none") {
-    setMenuOpen(false);
+  const width = panelLeft.clientWidth;
+  const searchInMenu = width < 280;
+  const sortInMenu = width < 360;
+
+  if (searchInMenu !== headerActions.contains(searchBtn)) {
+    if (searchBar.classList.contains("is-open")) {
+      resetSearch();
+      render();
+    }
+    const target = searchInMenu ? headerActions : quickActions;
+    const before = searchInMenu ? helpBtn : (quickActions.contains(sortBtn) ? sortBtn : menuToggle);
+    target.insertBefore(searchBar, before);
+    target.insertBefore(searchBtn, before);
   }
+  if (sortInMenu !== headerActions.contains(sortBtn)) {
+    const target = sortInMenu ? headerActions : quickActions;
+    target.insertBefore(sortBtn, sortInMenu ? helpBtn : menuToggle);
+  }
+
+  const gap = parseFloat(getComputedStyle(listHeader).columnGap);
+  const titleEdge = listTitle.getBoundingClientRect().right;
+  const actionsEdge = quickActions.getBoundingClientRect().left;
+  const availableWidth = actionsEdge - titleEdge - 2 * gap;
+  listHeader.classList.toggle("view-switch-wrapped",
+    listViewSwitch.getBoundingClientRect().width > availableWidth);
 };
 
 // ResizeObserver is unavailable in some older Android WebViews. Keep the
 // app functional there and use the window resize event as a fallback.
 if (typeof ResizeObserver === "function") {
-  new ResizeObserver(handlePanelResize).observe(panelLeft);
+  const headerResizeObserver = new ResizeObserver(handlePanelResize);
+  for (const element of [panelLeft, listTitle, listViewSwitch, quickActions]) {
+    headerResizeObserver.observe(element);
+  }
 } else {
   window.addEventListener("resize", handlePanelResize);
 }
+handlePanelResize();
 
 function updateSortButton() {
   const config = {
-    manual: { label: "Manual", icon: "bi bi-sort-down" },
+    manual: { label: "Manual", icon: "bi bi-grip-vertical" },
     date: { label: "Date", icon: "bi bi-calendar-date" },
-    priority: { label: "Priority", icon: "bi bi-sort-down-alt" }
+    priority: { label: "Priority", icon: "bi bi-flag" }
   }[noteSortMode];
   sortIcon.className = config.icon;
   sortText.textContent = config.label;
   sortBtn.title = `Sort notes: ${config.label}`;
   sortBtn.setAttribute("aria-label", `Sort notes: ${config.label}. Click to change.`);
+  handlePanelResize();
 }
 
 function resetSearch() {
@@ -1891,8 +1923,8 @@ const themeToggle = document.getElementById("themeToggle");
 function applyTheme(light) {
   document.body.classList.toggle("light-theme", light);
   themeToggle.innerHTML = light
-    ? `<i class="bi bi-moon"></i>`
-    : `<i class="bi bi-sun"></i>`;
+    ? `<i class="bi bi-moon-stars" aria-hidden="true"></i>`
+    : `<i class="bi bi-sun" aria-hidden="true"></i>`;
   themeToggle.setAttribute("aria-label", light ? "Switch to dark theme" : "Switch to light theme");
 }
 

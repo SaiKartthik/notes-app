@@ -1,11 +1,11 @@
 const CACHE_PREFIX = "notes-app-";
-const CACHE_NAME = `${CACHE_PREFIX}v117`;
+const CACHE_NAME = `${CACHE_PREFIX}v120`;
 
 const FILES_TO_CACHE = [
   "./",
   "./index.html",
-  "./styles.css?v=117",
-  "./app.js?v=115",
+  "./styles.css?v=120",
+  "./app.js?v=118",
   "./js/data.js",
   "./js/formatting.js",
   "./js/storage.js",
