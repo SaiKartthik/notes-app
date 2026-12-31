@@ -24,7 +24,7 @@
     href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css"
   />
 
-  <link rel="stylesheet" href="styles.css?v=125" />
+  <link rel="stylesheet" href="styles.css?v=129" />
 </head>
 
 <body>
@@ -67,9 +67,28 @@
           <i class="bi bi-download" aria-hidden="true"></i>
         </button>
         <input id="importNotes" type="file" accept="application/json,.json" hidden />
-        <button id="themeToggle" class="btn btn-outline-light btn-sm icon-btn" data-tooltip="Toggle dark mode" data-menu-label="Toggle theme" aria-label="Switch to light theme">
-          <i class="bi bi-sun" aria-hidden="true"></i>
-        </button>
+        <fieldset class="appearance-settings">
+          <legend>Appearance</legend>
+          <label for="themeSelect">Theme</label>
+          <select id="themeSelect">
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+            <option value="system">System</option>
+          </select>
+          <label for="gradientSelect">Background</label>
+          <select id="gradientSelect">
+            <option value="aurora">Aurora</option>
+            <option value="ocean">Ocean</option>
+            <option value="forest">Forest</option>
+            <option value="sunset">Sunset</option>
+            <option value="solid">Solid</option>
+            <option value="custom">Custom gradient</option>
+          </select>
+          <div id="gradientColors" class="gradient-colors" hidden>
+            <label for="gradientStart">Start <input id="gradientStart" type="color" value="#568ce0" /></label>
+            <label for="gradientEnd">End <input id="gradientEnd" type="color" value="#9563c3" /></label>
+          </div>
+        </fieldset>
         <button id="blurToggle" class="btn btn-outline-light btn-sm icon-btn" type="button" role="switch" aria-checked="true" aria-label="Backdrop blur">
           <i class="bi bi-droplet-half" aria-hidden="true"></i>
           <span>Blur</span><span id="blurStatus" aria-hidden="true">On</span>
@@ -250,7 +269,7 @@
   </div>
 </div>
 
-<script type="module" src="app.js?v=122"></script>
+<script type="module" src="app.js?v=125"></script>
 <script>
   let newWorker;
 

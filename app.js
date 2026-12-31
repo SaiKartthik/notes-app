@@ -11,7 +11,10 @@ import {
 } from "./js/storage.js";
 
 const CONTENT_SAVE_DELAY_MS = 500;
-const DEFAULT_PANEL_SPLIT = (40 / (40 + 70)) * 100;
+const DEFAULT_PANEL_WIDTH = 400;
+const MIN_LEFT_PANEL_WIDTH = 340;
+const MIN_DETAIL_PANEL_WIDTH = 360;
+const PANEL_WIDTH_STORAGE_KEY = "notes-panel-width";
 const CURRENT_NOTE_STORAGE_KEY = "notes-current-note-id";
 const NOTE_SORT_STORAGE_KEY = "notes-sort-mode";
 const PRIORITY_CYCLE = NOTE_PRIORITIES.slice().reverse();
@@ -583,13 +586,10 @@ function render() {
     panelLeft.classList.add("split");
     panelRight.classList.add("open");
     resizeHandle.classList.add("active");
-    setPanelSplit(loadPanelSplit());
   } else {
     panelLeft.classList.remove("split");
     panelRight.classList.remove("open");
     resizeHandle.classList.remove("active");
-    panelLeft.style.width = "";
-    panelRight.style.width = "";
     detailSections.innerHTML = "";
     detailHeadingElement.innerHTML = "";
     detailDateRange.hidden = true;
@@ -645,7 +645,7 @@ function renderRoot() {
     }
 
     const card = document.createElement("section");
-    card.className = "note note-root-card d-flex justify-content-between align-items-center gap-2";
+    card.className = "note note-root-card";
     if (note.completed) card.classList.add("note-completed");
     card.style.cursor = "pointer";
     const canReorder = !note.completed && !query && noteSortMode === "manual";
@@ -742,7 +742,7 @@ function renderRoot() {
 
     // Folder title
     const title = document.createElement("div");
-    title.className = "note-title flex-grow-1";
+    title.className = "note-title";
     title.innerHTML = renderLinks(note.title);
     title.style.cursor = "default";
 
@@ -800,7 +800,7 @@ function renderRoot() {
 
     // Right-side actions
     const right = document.createElement("div");
-    right.className = "d-flex align-items-center gap-2 flex-shrink-0";
+    right.className = "note-root-actions";
 
     const count = document.createElement("span");
     count.className = "note-count small";
@@ -1527,11 +1527,7 @@ document.getElementById("importNotes").onchange = (e) => {
       notes = importedNotes;
       storageErrorShown = false;
       if (panelSplit !== null) {
-        try {
-          localStorage.setItem("panelSplit", panelSplit);
-        } catch (error) {
-          reportStorageError(error);
-        }
+        setPanelWidth(panelSplit * panelLayoutWidth() / 100, true);
       }
       render();
     } catch (err) {
@@ -1549,7 +1545,9 @@ document.getElementById("importNotes").onchange = (e) => {
 };
 
 document.getElementById("exportNotes").onclick = () => {
-  const panelSplit = loadPanelSplit();
+  const width = panelLayoutWidth();
+  const visibleWidth = Math.min(panelWidth, width - MIN_DETAIL_PANEL_WIDTH);
+  const panelSplit = Math.min(80, Math.max(20, visibleWidth / width * 100));
   const exportData = { notes, panelSplit };
 
   const blob = new Blob(
@@ -1675,26 +1673,26 @@ scrollThumb.addEventListener("lostpointercapture", endScrollDrag);
 /* -------- PANEL RESIZE -------- */
 let isDragging = false;
 let resizePointerId = null;
+const appWrapper = panelLeft.parentElement;
+let panelWidth;
 
-function loadPanelSplit() {
-  const savedSplit = Number.parseFloat(loadStoredString("panelSplit"));
-  return Number.isFinite(savedSplit) && savedSplit >= 20 && savedSplit <= 80
-    ? savedSplit
-    : DEFAULT_PANEL_SPLIT;
+function panelLayoutWidth() {
+  return window.matchMedia("(max-width: 768px)").matches
+    ? DEFAULT_PANEL_WIDTH + MIN_DETAIL_PANEL_WIDTH
+    : appWrapper.clientWidth;
 }
 
-function setPanelSplit(leftPct, persist = false) {
-  const split = Math.min(Math.max(leftPct, 20), 80);
-  panelLeft.style.width = `${split}%`;
-  panelRight.style.width = `${100 - split}%`;
-  if (persist) {
-    try {
-      localStorage.setItem("panelSplit", split);
-    } catch (error) {
-      reportStorageError(error);
-    }
+function setPanelWidth(width, persist = false) {
+  panelWidth = Number.isFinite(width)
+    ? Math.max(MIN_LEFT_PANEL_WIDTH, Math.round(width))
+    : DEFAULT_PANEL_WIDTH;
+  appWrapper.style.setProperty("--notes-pane-width", `${panelWidth}px`);
+  if (persist && !persistStoredString(PANEL_WIDTH_STORAGE_KEY, String(panelWidth))) {
+    announce("The pane width could not be saved.");
   }
 }
+
+setPanelWidth(Number.parseFloat(loadStoredString(PANEL_WIDTH_STORAGE_KEY)));
 
 resizeHandle.addEventListener("pointerdown", (e) => {
   if (e.button !== undefined && e.button !== 0) return;
@@ -1708,12 +1706,11 @@ resizeHandle.addEventListener("pointerdown", (e) => {
 
 resizeHandle.addEventListener("pointermove", (e) => {
   if (!isDragging || e.pointerId !== resizePointerId) return;
-  const wrapper = document.querySelector(".app-wrapper");
-  const rect = wrapper.getBoundingClientRect();
-  const leftPct = Math.min(Math.max(((e.clientX - rect.left) / rect.width) * 100, 20), 80);
+  const rect = appWrapper.getBoundingClientRect();
+  const width = Math.min(e.clientX - rect.left, rect.width - MIN_DETAIL_PANEL_WIDTH);
   panelLeft.style.transition = "none";
   panelRight.style.transition = "none";
-  setPanelSplit(leftPct);
+  setPanelWidth(width);
 });
 
 function endPanelResize(e) {
@@ -1724,8 +1721,7 @@ function endPanelResize(e) {
   document.body.style.userSelect = "";
   panelLeft.style.transition = "";
   panelRight.style.transition = "";
-  const leftPct = parseFloat(panelLeft.style.width);
-  if (!isNaN(leftPct)) setPanelSplit(leftPct, true);
+  setPanelWidth(panelWidth, true);
 }
 
 resizeHandle.addEventListener("pointerup", endPanelResize);
@@ -1965,25 +1961,55 @@ attachLinkTooltip(detailHeadingElement, (oldText, href) => {
   );
 });
 
-const themeToggle = document.getElementById("themeToggle");
+const themeSelect = document.getElementById("themeSelect");
+const gradientSelect = document.getElementById("gradientSelect");
+const gradientColors = document.getElementById("gradientColors");
+const systemTheme = window.matchMedia("(prefers-color-scheme: light)");
 
-function applyTheme(light) {
-  document.body.classList.toggle("light-theme", light);
-  themeToggle.innerHTML = light
-    ? `<i class="bi bi-moon-stars" aria-hidden="true"></i>`
-    : `<i class="bi bi-sun" aria-hidden="true"></i>`;
-  const label = light ? "Switch to dark theme" : "Switch to light theme";
-  themeToggle.setAttribute("aria-label", label);
-  themeToggle.dataset.tooltip = label;
+function loadAppearanceChoice(select, key) {
+  const stored = loadStoredString(key);
+  if (Array.from(select.options).some(option => option.value === stored)) select.value = stored;
 }
 
-applyTheme(localStorage.getItem("theme") === "light");
+function applyTheme() {
+  const light = themeSelect.value === "light" || (themeSelect.value === "system" && systemTheme.matches);
+  document.body.classList.toggle("light-theme", light);
+}
 
-themeToggle.onclick = () => {
-  const isLight = document.body.classList.toggle("light-theme");
-  localStorage.setItem("theme", isLight ? "light" : "dark");
-  applyTheme(isLight);
-};
+function applyGradient() {
+  document.body.dataset.gradient = gradientSelect.value;
+  gradientColors.hidden = gradientSelect.value !== "custom";
+}
+
+loadAppearanceChoice(themeSelect, "theme");
+loadAppearanceChoice(gradientSelect, "notes-background-gradient");
+applyTheme();
+applyGradient();
+
+themeSelect.addEventListener("change", () => {
+  applyTheme();
+  persistStoredString("theme", themeSelect.value);
+});
+systemTheme.addEventListener("change", applyTheme);
+
+gradientSelect.addEventListener("change", () => {
+  applyGradient();
+  persistStoredString("notes-background-gradient", gradientSelect.value);
+});
+
+for (const [id, edge] of [["gradientStart", "start"], ["gradientEnd", "end"]]) {
+  const input = document.getElementById(id);
+  const key = `notes-gradient-${edge}`;
+  const savedColor = loadStoredString(key);
+  if (/^#[0-9a-f]{6}$/i.test(savedColor ?? "")) input.value = savedColor;
+  const applyColor = () => document.body.style.setProperty(`--custom-gradient-${edge}`, input.value);
+  applyColor();
+  input.addEventListener("input", applyColor);
+  input.addEventListener("change", () => {
+    applyColor();
+    persistStoredString(key, input.value);
+  });
+}
 
 const BLUR_STORAGE_KEY = "notes-backdrop-blur";
 const blurToggle = document.getElementById("blurToggle");

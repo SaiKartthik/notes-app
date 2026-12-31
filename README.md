@@ -8,6 +8,12 @@ TODO:
 - multiple notes
 - Migrate storage from localStorage to IndexedDB (remove ~5MB cap)
 
+{v1.7}
+- Add Appearance settings with dark, light, and system themes, background presets, and custom two-color gradients.
+- Use smaller action icons while keeping the controls easy to tap.
+- Keep note titles readable on narrow panes by moving card actions below the title.
+- Start the desktop note list at a steady 400 px when a note is open and remember manual divider adjustments.
+
 {v1.6}
 - Add a saved Blur setting for light and dark themes. Turn it off to keep translucent surfaces without blur.
 - Give Live tiles stable accent colors, softer completed states, and a completion count above the grid.
