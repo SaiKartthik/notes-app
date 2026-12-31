@@ -8,6 +8,10 @@ TODO:
 - multiple notes
 - Migrate storage from localStorage to IndexedDB (remove ~5MB cap)
 
+{v1.5}
+- Improve note detail header alignment on narrow screens
+- Align install banner buttons and improve its narrow-screen layout
+
 {v0.9} Stability & Safety
 - Safe HTML escaping and safe Markdown/link rendering; only HTTP(S) links are active
 - Safer paste handling, protected localStorage loading, and validated/normalized note imports
