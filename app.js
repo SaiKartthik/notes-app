@@ -30,11 +30,13 @@ let container;
 const listContainer   = document.getElementById("notesListContainer");
 const detailContainer = document.getElementById("notesDetailContainer");
 const detailSections = document.getElementById("detailSections");
+const liveProgress = document.getElementById("liveProgress");
 const sectionPaneOverlay = document.getElementById("sectionPaneOverlay");
 const sectionPaneTitle = document.getElementById("sectionPaneTitle");
 const sectionPaneBody = document.getElementById("sectionPaneBody");
 const sectionPaneEdit = document.getElementById("sectionPaneEdit");
 const sectionPaneCopy = document.getElementById("sectionPaneCopy");
+const sectionPaneCopyLabel = document.getElementById("sectionPaneCopyLabel");
 const sectionPaneClose = document.getElementById("sectionPaneClose");
 const sectionUndoBar = document.getElementById("sectionUndoBar");
 const sectionUndo = document.getElementById("sectionUndo");
@@ -50,9 +52,8 @@ const viewOptions = document.querySelectorAll("button[data-view-mode]");
 const detailHeadingElement = document.getElementById("detailTitle");
 const detailTitleInput = document.getElementById("detailTitleInput");
 const editNoteTitleBtn = document.getElementById("editNoteTitleBtn");
-function updatePreviewFade(content) {
-  const hasMoreText = content.scrollHeight - content.clientHeight - content.scrollTop > 1;
-  content.classList.toggle("has-more-text", hasMoreText);
+function updatePreviewFade(preview) {
+  preview.classList.toggle("has-more-text", preview.scrollHeight > preview.clientHeight + 1);
 }
 
 const previewResizeObserver = new ResizeObserver((entries) => {
@@ -64,6 +65,8 @@ let viewMode = loadStoredString(VIEW_MODE_STORAGE_KEY) === "live" ? "live" : "de
 
 let viewModeAnimation;
 let openSectionPane = null;
+const sectionPane = sectionPaneBody.closest(".section-pane");
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 let deletedSection = null;
 
 function updateSectionUndo() {
@@ -87,12 +90,29 @@ sectionUndoDismiss.addEventListener("click", () => {
   document.getElementById("addSectionBtn").focus();
 });
 
+function animateSectionPane(card, closing) {
+  if (viewMode !== "live" || reduceMotion.matches || !sectionPane.animate) return null;
+  const tile = card.getBoundingClientRect();
+  const pane = sectionPane.getBoundingClientRect();
+  if (!tile.width || !tile.height || !pane.width || !pane.height) return null;
+  const tileFrame = {
+    transform: `translate(${tile.left - pane.left}px, ${tile.top - pane.top}px) scale(${tile.width / pane.width}, ${tile.height / pane.height})`,
+    opacity: 0.5
+  };
+  const paneFrame = { transform: "none", opacity: 1 };
+  return sectionPane.animate(closing ? [paneFrame, tileFrame] : [tileFrame, paneFrame], {
+    duration: closing ? 170 : 220,
+    easing: "cubic-bezier(0.2, 0.75, 0.25, 1)",
+    fill: "both"
+  });
+}
+
 function showSectionPane(card, returnFocus, title, content, editContent) {
   if (openSectionPane) return;
   content.blur();
   openSectionPane = { card, returnFocus, content, editContent, scrollTop: content.scrollTop };
   sectionPaneTitle.textContent = title.textContent;
-  sectionPaneCopy.textContent = "Copy text";
+  sectionPaneCopyLabel.textContent = "Copy text";
   sectionPaneBody.appendChild(content);
   sectionPaneOverlay.hidden = false;
   for (const item of panelRight.children) {
@@ -100,11 +120,32 @@ function showSectionPane(card, returnFocus, title, content, editContent) {
   }
   content.scrollTop = 0;
   sectionPaneClose.focus();
+  const pane = openSectionPane;
+  const animation = animateSectionPane(card, false);
+  pane.animation = animation;
+  animation?.finished.then(() => animation.cancel(), () => {});
 }
 
 function closeSectionPane(restoreFocus = true) {
   if (!openSectionPane) return;
+  const pane = openSectionPane;
+  if (restoreFocus && pane.closing) return;
+  pane.animation?.cancel();
+  const animation = restoreFocus ? animateSectionPane(pane.card, true) : null;
+  if (animation) {
+    pane.closing = true;
+    pane.animation = animation;
+    animation.finished.then(() => {
+      if (openSectionPane === pane) finishClosingSectionPane(true);
+    }, () => {});
+    return;
+  }
+  finishClosingSectionPane(restoreFocus);
+}
+
+function finishClosingSectionPane(restoreFocus) {
   const { card, returnFocus, content, scrollTop } = openSectionPane;
+  openSectionPane.animation?.cancel();
   openSectionPane = null;
   content.blur();
   card.appendChild(content);
@@ -138,14 +179,14 @@ sectionPaneCopy.addEventListener("click", async () => {
       if (!document.execCommand("copy")) throw new Error("Copy unavailable");
       selection.removeAllRanges();
     } catch {
-      sectionPaneCopy.textContent = "Text selected";
+      sectionPaneCopyLabel.textContent = "Text selected";
       announce("Section text selected. Use your device's Copy command.");
       return;
     }
   }
 
   if (openSectionPane === pane) {
-    sectionPaneCopy.textContent = "Copied";
+    sectionPaneCopyLabel.textContent = "Copied";
     announce("Section text copied.");
   }
 });
@@ -501,6 +542,11 @@ function render() {
   closeSectionPane(false);
   previewResizeObserver.disconnect();
   const currentNote = findNoteById(currentNoteId);
+  const sections = currentNote?.sections ?? [];
+  liveProgress.hidden = sections.length === 0;
+  liveProgress.textContent = sections.length
+    ? `${sections.filter(section => section.completed).length} of ${sections.length} complete`
+    : "";
   if (deletedSection?.note !== currentNote) deletedSection = null;
   updateSectionUndo();
   if (currentNoteId !== null && !currentNote) {
@@ -683,8 +729,8 @@ function renderRoot() {
     checkBtn.title = note.completed ? "Mark incomplete" : "Mark complete";
     checkBtn.setAttribute("aria-label", note.completed ? "Mark note incomplete" : "Mark note complete");
     checkBtn.innerHTML = note.completed
-      ? `<i class="bi bi-check-circle-fill"></i>`
-      : `<i class="bi bi-circle"></i>`;
+      ? `<i class="bi bi-check-circle-fill" aria-hidden="true"></i>`
+      : `<i class="bi bi-circle" aria-hidden="true"></i>`;
 
     checkBtn.onclick = (e) => {
       e.stopPropagation();
@@ -927,8 +973,8 @@ sec.addEventListener("dragover", (e) => {
   sectionCheckBtn.title = section.completed ? "Mark incomplete" : "Mark complete";
   sectionCheckBtn.setAttribute("aria-label", section.completed ? "Mark section incomplete" : "Mark section complete");
   sectionCheckBtn.innerHTML = section.completed
-    ? `<i class="bi bi-check-circle-fill"></i>`
-    : `<i class="bi bi-circle"></i>`;
+    ? `<i class="bi bi-check-circle-fill" aria-hidden="true"></i>`
+    : `<i class="bi bi-circle" aria-hidden="true"></i>`;
 
   sectionCheckBtn.onclick = (e) => {
     e.stopPropagation();
@@ -1091,7 +1137,24 @@ sec.addEventListener("dragover", (e) => {
   content.className = "note-content";
   content.contentEditable = false;
   content.style.display = section.collapsed ? "none" : "block";
-  content.innerHTML = renderMarkdown(section.content);
+  const preview = document.createElement("div");
+  preview.className = "note-content section-preview";
+  const openHint = document.createElement("span");
+  openHint.className = "section-preview-hint";
+  openHint.textContent = "Open";
+  openHint.setAttribute("aria-hidden", "true");
+  let accent = 0;
+  for (const character of section.id) accent = (accent * 31 + character.codePointAt(0)) >>> 0;
+  sec.dataset.accent = String(accent % 5);
+
+  const renderSectionContent = () => {
+    const fullMarkup = renderMarkdown(section.content);
+    const previewText = section.content.replace(/^(?:[^\S\r\n]*\r?\n)+/, "");
+    content.innerHTML = fullMarkup;
+    preview.innerHTML = previewText === section.content ? fullMarkup : renderMarkdown(previewText);
+    updatePreviewFade(preview);
+  };
+  renderSectionContent();
 
   const editorHistory = [];
   let editorHistoryIndex = -1;
@@ -1145,7 +1208,6 @@ sec.addEventListener("dragover", (e) => {
     if (selection && !selection.isCollapsed && selection.containsNode(sec, true)) return;
     showSectionPane(sec, header, title, content, enterEditMode);
   });
-  content.addEventListener("scroll", () => updatePreviewFade(content));
 
   content.oninput = () => {
     section.content = content.innerText;
@@ -1218,28 +1280,26 @@ sec.addEventListener("dragover", (e) => {
     save();
   });
 
-  attachLinkTooltip(content, (oldText, href) => {
+  const editContentLink = (oldText, href) => {
     editLink(oldText, href,
       () => section.content,
       (v) => { section.content = v; },
-      () => {
-        content.innerHTML = renderMarkdown(section.content);
-        updatePreviewFade(content);
-      }
+      renderSectionContent
     );
-  });
+  };
+  attachLinkTooltip(content, editContentLink);
+  attachLinkTooltip(preview, editContentLink);
 
   content.onblur = () => {
     content.contentEditable = false;
     section.content = content.innerText.replace(/[\n\r]+$/, "");
     flushContentSave();
-    content.innerHTML = renderMarkdown(section.content);
-    updatePreviewFade(content);
+    renderSectionContent();
   };
 
-  sec.append(header, content);
+  sec.append(header, preview, openHint, content);
   container.appendChild(sec);
-  previewResizeObserver.observe(content);
+  previewResizeObserver.observe(preview);
 }
 
 /* -------- BUTTONS -------- */
@@ -1247,7 +1307,6 @@ const searchBtn = document.getElementById("searchBtn");
 const searchBar = document.getElementById("searchBar");
 const searchNotes = document.getElementById("searchNotes");
 const sortBtn = document.getElementById("sortBtn");
-const sortIcon = document.getElementById("sortIcon");
 const sortText = document.getElementById("sortText");
 const menuToggle = document.getElementById("menuToggle");
 const headerActions = document.getElementById("headerActions");
@@ -1256,12 +1315,13 @@ const listHeader = quickActions.parentElement;
 const listTitle = listHeader.querySelector(".app-title");
 const listViewSwitch = listHeader.querySelector(".view-switch");
 const helpBtn = document.getElementById("helpBtn");
-let searchCloseTimer = null;
 
 function setMenuOpen(open) {
   headerActions.classList.toggle("menu-open", open);
   menuToggle.setAttribute("aria-expanded", String(open));
-  menuToggle.setAttribute("aria-label", open ? "Close settings" : "Open settings");
+  const label = open ? "Close settings" : "Open settings";
+  menuToggle.setAttribute("aria-label", label);
+  menuToggle.title = label;
   if (!open && headerActions.contains(searchBar) && searchBar.classList.contains("is-open")) setSearchOpen(false);
 }
 
@@ -1287,7 +1347,8 @@ const handlePanelResize = () => {
     }
     const target = searchInMenu ? headerActions : quickActions;
     const before = searchInMenu ? helpBtn : (quickActions.contains(sortBtn) ? sortBtn : menuToggle);
-    target.insertBefore(searchBar, before);
+    if (searchInMenu) headerActions.insertBefore(searchBar, helpBtn);
+    else listHeader.insertBefore(searchBar, headerActions);
     target.insertBefore(searchBtn, before);
   }
   if (sortInMenu !== headerActions.contains(sortBtn)) {
@@ -1297,10 +1358,11 @@ const handlePanelResize = () => {
 
   const gap = parseFloat(getComputedStyle(listHeader).columnGap);
   const titleEdge = listTitle.getBoundingClientRect().right;
-  const actionsEdge = quickActions.getBoundingClientRect().left;
-  const availableWidth = actionsEdge - titleEdge - 2 * gap;
-  listHeader.classList.toggle("view-switch-wrapped",
-    listViewSwitch.getBoundingClientRect().width > availableWidth);
+  const switchWidth = listViewSwitch.getBoundingClientRect().width;
+  const fitsSwitch = () => switchWidth <= quickActions.getBoundingClientRect().left - titleEdge - 2 * gap;
+  quickActions.classList.remove("sort-compact");
+  if (!sortInMenu && !fitsSwitch()) quickActions.classList.add("sort-compact");
+  listHeader.classList.toggle("view-switch-wrapped", !fitsSwitch());
 };
 
 // ResizeObserver is unavailable in some older Android WebViews. Keep the
@@ -1316,22 +1378,16 @@ if (typeof ResizeObserver === "function") {
 handlePanelResize();
 
 function updateSortButton() {
-  const config = {
-    manual: { label: "Manual", icon: "bi bi-grip-vertical" },
-    date: { label: "Date", icon: "bi bi-calendar-date" },
-    priority: { label: "Priority", icon: "bi bi-flag" }
-  }[noteSortMode];
-  sortIcon.className = config.icon;
-  sortText.textContent = config.label;
-  sortBtn.title = `Sort notes: ${config.label}`;
-  sortBtn.setAttribute("aria-label", `Sort notes: ${config.label}. Click to change.`);
+  const label = { manual: "Manual", date: "Date", priority: "Priority" }[noteSortMode];
+  sortText.textContent = label;
+  sortBtn.title = `Sort notes: ${label}`;
+  sortBtn.setAttribute("aria-label", `Sort notes: ${label}. Click to change.`);
   handlePanelResize();
 }
 
 function resetSearch() {
-  clearTimeout(searchCloseTimer);
   searchBtn.setAttribute("aria-expanded", "false");
-  searchBar.classList.remove("is-open", "is-closing");
+  searchBar.classList.remove("is-open");
   searchBar.setAttribute("aria-hidden", "true");
   searchNotes.disabled = true;
   noteSearchQuery = "";
@@ -1339,23 +1395,15 @@ function resetSearch() {
 }
 
 function setSearchOpen(open) {
-  searchBtn.setAttribute("aria-expanded", String(open));
   if (open) {
-    clearTimeout(searchCloseTimer);
-    searchBar.classList.remove("is-closing");
+    searchBtn.setAttribute("aria-expanded", "true");
     searchBar.classList.add("is-open");
     searchBar.setAttribute("aria-hidden", "false");
     searchNotes.disabled = false;
-    requestAnimationFrame(() => searchNotes.focus());
+    searchNotes.focus({ preventScroll: true });
   } else {
-    searchBar.classList.remove("is-open");
-    searchBar.classList.add("is-closing");
-    clearTimeout(searchCloseTimer);
-    searchCloseTimer = setTimeout(() => {
-      if (searchBar.classList.contains("is-open")) return;
-      resetSearch();
-      render();
-    }, 180);
+    resetSearch();
+    render();
   }
 }
 
@@ -1521,7 +1569,7 @@ document.getElementById("toggleAll").onclick = () => {
 
   const shouldCollapse = note.sections.some(s => !s.collapsed);
   const sectionContentById = new Map(
-    Array.from(detailContainer.querySelectorAll(".note-content"))
+    Array.from(detailContainer.querySelectorAll(".note-content:not(.section-preview)"))
       .map((content) => [content.closest("[data-section-id]")?.dataset.sectionId, content])
   );
 
@@ -1547,7 +1595,6 @@ function updateToggleAllUI(collapsed) {
     : "bi bi-arrows-collapse";
 
   toggleAllText.innerText = collapsed ? "Expand" : "Collapse";
-  toggleAllIcon.style.transform = collapsed ? "rotate(180deg)" : "rotate(0deg)";
   document.getElementById("toggleAll").setAttribute(
     "aria-label", collapsed ? "Expand all sections" : "Collapse all sections"
   );
@@ -1925,7 +1972,9 @@ function applyTheme(light) {
   themeToggle.innerHTML = light
     ? `<i class="bi bi-moon-stars" aria-hidden="true"></i>`
     : `<i class="bi bi-sun" aria-hidden="true"></i>`;
-  themeToggle.setAttribute("aria-label", light ? "Switch to dark theme" : "Switch to light theme");
+  const label = light ? "Switch to dark theme" : "Switch to light theme";
+  themeToggle.setAttribute("aria-label", label);
+  themeToggle.dataset.tooltip = label;
 }
 
 applyTheme(localStorage.getItem("theme") === "light");
@@ -1935,6 +1984,23 @@ themeToggle.onclick = () => {
   localStorage.setItem("theme", isLight ? "light" : "dark");
   applyTheme(isLight);
 };
+
+const BLUR_STORAGE_KEY = "notes-backdrop-blur";
+const blurToggle = document.getElementById("blurToggle");
+const blurStatus = document.getElementById("blurStatus");
+
+function applyBlur(enabled) {
+  document.body.dataset.blur = enabled ? "on" : "off";
+  blurToggle.setAttribute("aria-checked", String(enabled));
+  blurStatus.textContent = enabled ? "On" : "Off";
+}
+
+applyBlur(loadStoredString(BLUR_STORAGE_KEY) !== "off");
+blurToggle.addEventListener("click", () => {
+  const enabled = blurToggle.getAttribute("aria-checked") !== "true";
+  applyBlur(enabled);
+  persistStoredString(BLUR_STORAGE_KEY, enabled ? "on" : "off");
+});
 
 /* -------- INIT -------- */
 render();

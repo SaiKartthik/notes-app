@@ -9,11 +9,13 @@ TODO:
 - Migrate storage from localStorage to IndexedDB (remove ~5MB cap)
 
 {v1.6}
-- Add frosted glass surfaces across the app in light and dark themes
-- Animate Live tile openings and the Dev/Live switch, with reduced motion support
-- Center the Dev/Live switch between the note list title and header actions
-- Add a settings menu for Help, Import, Export, and Theme, with Search and Sort moving into it as space runs out
-- Refresh action icons and replace the blue outline on text fields with a subtle focus border
+- Add a saved Blur setting for light and dark themes. Turn it off to keep translucent surfaces without blur.
+- Give Live tiles stable accent colors, softer completed states, and a completion count above the grid.
+- Trim leading blank lines from Live previews, fade overflowing text, and show an Open hint. Opening a tile still shows the full section.
+- Animate Live sections from their tiles and back, and animate the Dev/Live switch. Respect reduced-motion preferences.
+- Keep the Dev/Live switch centered between the note list title and header actions. Compact Sort when space is tight and keep the search field inside the Notes panel.
+- Group Help, Import, Export, Theme, and Blur in Settings. Move Search and Sort into the menu on very narrow panels.
+- Refresh action icons and replace the blue outline on text fields with a subtle focus border.
 
 {v1.5}
 - Improve note detail header alignment on narrow screens
